@@ -1,0 +1,14 @@
+# Local database & snapshots
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Compiled binaries
+islandsim
+islandsim.exe
+*.exe
+
+# Local secrets
+.env
+.env.local

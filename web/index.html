@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Island Civilization Sim</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="map"></canvas>
+
+  <header class="hud-top">
+    <div class="hud-group">
+      <span class="badge" id="conn-status">Connecting...</span>
+      <span class="badge era" id="era-badge">Tribal Era</span>
+      <span class="badge speed-pill" id="speed-pill">1x</span>
+      <div class="anomaly-pills" id="anomaly-pills"></div>
+      <div class="metric">
+        <span class="label">Calendar</span>
+        <span class="value" id="calendar">Year 1 · Day 1 · Spring</span>
+      </div>
+      <div class="metric">
+        <span class="label">Population</span>
+        <span class="value" id="pop">-</span>
+      </div>
+      <div class="metric">
+        <span class="label">PIB (GDP)</span>
+        <span class="value" id="gdp">-</span>
+      </div>
+      <div class="metric">
+        <span class="label">Gini</span>
+        <span class="value" id="gini">-</span>
+      </div>
+      <div class="metric">
+        <span class="label">Crime / Faith</span>
+        <span class="value" id="culture">-</span>
+      </div>
+      <div class="metric">
+        <span class="label">Colonies</span>
+        <span class="value" id="colonies">-</span>
+      </div>
+    </div>
+
+    <div class="hud-group controls">
+      <button id="btn-analytics">Analytics</button>
+      <button id="btn-chronicle">Chronicle</button>
+      <button id="btn-fog" title="Preview undiscovered outer islands">Peek Fog</button>
+      <button id="btn-recenter">Center</button>
+      <button id="btn-god" class="god-btn">🔒 God Mode</button>
+    </div>
+  </header>
+
+  <aside class="analytics-drawer hidden" id="analytics-drawer">
+    <div class="drawer-header">
+      <div class="drawer-tabs">
+        <button class="tab-btn active" data-tab="overview">Analytics</button>
+        <button class="tab-btn" data-tab="chronicle">Chronicle</button>
+      </div>
+      <button id="drawer-close" class="icon-btn">✕</button>
+    </div>
+
+    <div class="drawer-body" id="tab-overview">
+      <div class="kpi-strip" id="kpi-strip"></div>
+      <div class="section-label">50-Year Trends</div>
+      <div class="spark-grid" id="spark-grid"></div>
+      <div class="section-label" style="margin-top:14px">Profession Breakdown (Map Legend)</div>
+      <div id="prof-breakdown"></div>
+    </div>
+
+    <div class="drawer-body hidden" id="tab-chronicle">
+      <div class="filter-bar" id="chron-filters">
+        <button class="filter-pill active" data-cat="all">All</button>
+        <button class="filter-pill" data-cat="anomaly">Anomalies</button>
+        <button class="filter-pill" data-cat="era">Eras</button>
+        <button class="filter-pill" data-cat="colony">Colonies</button>
+        <button class="filter-pill" data-cat="economy">Economy</button>
+        <button class="filter-pill" data-cat="faith">Faith</button>
+        <button class="filter-pill" data-cat="society">Society</button>
+      </div>
+      <ul class="chronicle-list" id="chronicle-list"></ul>
+    </div>
+  </aside>
+
+  <aside class="god-drawer hidden" id="god-drawer">
+    <div class="drawer-header">
+      <span class="god-title" id="god-title">🔒 God Mode</span>
+      <div style="display:flex;gap:6px">
+        <button id="btn-god-lock" class="icon-btn hidden" title="Lock God Mode">Lock</button>
+        <button id="god-close" class="icon-btn">✕</button>
+      </div>
+    </div>
+
+    <div class="drawer-body" id="god-locked">
+      <p class="god-hint">Visitors watch read-only. Enter the server passphrase to control time, seeds, and world anomalies.</p>
+      <form id="god-form" class="god-form">
+        <input type="password" id="god-pass" placeholder="Enter passphrase..." autocomplete="off" />
+        <button type="submit" class="accent">Unlock</button>
+      </form>
+      <div class="god-error hidden" id="god-error"></div>
+    </div>
+
+    <div class="drawer-body hidden" id="god-unlocked">
+      <div class="section-label">Time Speed</div>
+      <div class="speed-bar god-speeds" id="speed-bar">
+        <button data-speed="0">Pause</button>
+        <button data-speed="1">1x</button>
+        <button data-speed="10">10x</button>
+        <button data-speed="50">50x</button>
+        <button data-speed="200">200x</button>
+      </div>
+
+      <div class="section-label" style="margin-top:14px">World Seed</div>
+      <div class="seed-row">
+        <input type="number" id="seed-input" placeholder="Custom seed..." />
+        <button id="btn-seed-apply">Load</button>
+        <button id="btn-seed" class="accent">Random</button>
+      </div>
+
+      <div class="section-label" style="margin-top:16px">Anomaly Injector</div>
+      <div class="anomaly-list" id="anomaly-list"></div>
+      <div class="god-error hidden" id="god-runtime-err"></div>
+      <div class="section-label" style="margin-top:16px">Persistence</div>
+      <div class="seed-row">
+        <button id="btn-save-now" style="width:100%">Save Snapshot Now</button>
+      </div>
+      <div class="god-hint" id="god-save-msg" style="margin-top:6px;margin-bottom:0"></div>
+    </div>
+  </aside>
+
+  <aside class="hud-bottom-left" id="tile-inspector">
+    <div class="inspector-title">Hover a tile · Click a citizen</div>
+    <div class="inspector-body" id="inspector-body">
+      Drag to pan · Scroll to zoom
+    </div>
+  </aside>
+
+  <aside class="hud-bottom-right clickable" id="event-feed" title="Click to open full Chronicle">
+    <div class="section-label">World Events · Click for Chronicle</div>
+    <ul class="event-list" id="event-list"></ul>
+  </aside>
+
+  <aside class="citizen-card hidden" id="citizen-card">
+    <div class="card-header">
+      <div>
+        <div class="card-name" id="c-name">-</div>
+        <div class="card-sub" id="c-sub">-</div>
+      </div>
+      <button id="c-close" class="icon-btn">✕</button>
+    </div>
+    <div class="card-section" id="c-needs"></div>
+    <div class="card-section" id="c-family"></div>
+    <div class="card-section">
+      <div class="section-label">Personality Genome</div>
+      <div id="c-traits"></div>
+    </div>
+    <div class="card-section">
+      <div class="section-label">Life Log</div>
+      <ul class="life-log" id="c-log"></ul>
+    </div>
+  </aside>
+
+  <script src="app.js"></script>
+  <script src="analytics.js"></script>
+  <script src="godmode.js"></script>
+</body>
+</html>
