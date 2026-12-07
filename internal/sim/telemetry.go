@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	MaxHistorySamples = 200 // 50 simulated years of seasonal snapshots
+	MaxHistorySamples = 200
 	MaxChronicleSize  = 250
 	MaxDeathAgeWindow = 60
 )
@@ -16,7 +16,7 @@ type ChronicleEntry struct {
 	ID       int    `json:"id"`
 	Year     int    `json:"year"`
 	Day      int    `json:"day"`
-	Category string `json:"cat"` // "era", "colony", "economy", "faith", "society"
+	Category string `json:"cat"`
 	Text     string `json:"text"`
 }
 
@@ -43,6 +43,7 @@ type AnalyticsPayload struct {
 	Day         int               `json:"day"`
 	Stats       PopStats          `json:"stats"`
 	Professions []ProfessionCount `json:"professions"`
+	Demands     []IslandDemand    `json:"demands"`
 	History     []HistorySample   `json:"history"`
 	Chronicle   []ChronicleEntry  `json:"chronicle"`
 }
@@ -60,7 +61,6 @@ func (e *Engine) addChronicleLocked(category, text string) {
 		e.chronicle = e.chronicle[len(e.chronicle)-MaxChronicleSize:]
 	}
 
-	// Keep the compact bottom-right ticker synced with the latest events.
 	entry := fmt.Sprintf("Y%d: %s", e.year, text)
 	e.recentEvents = append(e.recentEvents, entry)
 	if len(e.recentEvents) > 6 {
@@ -98,46 +98,97 @@ func (e *Engine) computeAnnualDeathsLocked() int {
 func (e *Engine) computePopStatsLocked() PopStats {
 	faithSum := 0.0
 	happySum := 0.0
+	eduSum := 0.0
 	criminals := 0
 	boats := 0
+	homeless := 0
+	sick := 0
 
 	for _, c := range e.citizens {
 		faithSum += c.Traits.Faith
 		happySum += c.Happiness
+		eduSum += c.Education
 		if c.Profession == ProfCriminal {
 			criminals++
 		}
 		if c.OnBoat {
 			boats++
 		}
+		if c.HomeID == 0 && !c.OnBoat {
+			homeless++
+		}
+		if c.SickDays > 0 {
+			sick++
+		}
+	}
+
+	demands := e.computeIslandDemandsLocked()
+	housingCap := 0
+	powerSupply := 0
+	powerDemand := 0
+	crudeStock := 0
+	fuelStock := 0
+	activeFires := 0
+	blackout := false
+	fuelShortage := false
+
+	for _, d := range demands {
+		housingCap += d.HousingCap
+		powerSupply += d.PowerSupply
+		powerDemand += d.PowerDemand
+		crudeStock += d.CrudeStock
+		fuelStock += d.FuelStock
+		activeFires += d.ActiveFires
+		if d.Blackout {
+			blackout = true
+		}
+		if d.FuelShortage {
+			fuelShortage = true
+		}
 	}
 
 	faithPct := 0
 	happyPct := 0
+	eduPct := 0
 	if len(e.citizens) > 0 {
-		faithPct = int(math.Round((faithSum / float64(len(e.citizens))) * 100))
-		happyPct = int(math.Round(happySum / float64(len(e.citizens))))
+		n := float64(len(e.citizens))
+		faithPct = int(math.Round((faithSum / n) * 100))
+		happyPct = int(math.Round(happySum / n))
+		eduPct = int(math.Round(eduSum / n))
 	}
 
 	return PopStats{
-		Population:  len(e.citizens),
-		Buildings:   len(e.buildings),
-		Births:      e.totalBirths,
-		Deaths:      e.totalDeaths,
-		BirthsYear:  e.computeAnnualBirthsLocked(),
-		DeathsYear:  e.computeAnnualDeathsLocked(),
-		AvgLifespan: e.computeAvgLifespanLocked(),
-		Knowledge:   int(math.Floor(e.knowledge)),
-		Era:         e.era,
-		EraName:     eraName(e.era),
-		GDP:         e.computeAnnualGDPLocked(),
-		Gini:        e.computeGiniLocked(),
-		CrimeRate:   e.computeCrimeRateLocked(),
-		FaithPct:    faithPct,
-		Happiness:   happyPct,
-		Criminals:   criminals,
-		Boats:       boats,
-		Colonies:    len(e.discoveredIslands),
+		Population:   len(e.citizens),
+		Buildings:    len(e.buildings),
+		Roads:        len(e.roads),
+		Vehicles:     len(e.vehicles),
+		HousingCap:   housingCap,
+		Homeless:     homeless,
+		Sick:         sick,
+		ActiveFires:  activeFires,
+		PowerSupply:  powerSupply,
+		PowerDemand:  powerDemand,
+		Blackout:     blackout,
+		CrudeStock:   crudeStock,
+		FuelStock:    fuelStock,
+		FuelShortage: fuelShortage,
+		EducationPct: eduPct,
+		Births:       e.totalBirths,
+		Deaths:       e.totalDeaths,
+		BirthsYear:   e.computeAnnualBirthsLocked(),
+		DeathsYear:   e.computeAnnualDeathsLocked(),
+		AvgLifespan:  e.computeAvgLifespanLocked(),
+		Knowledge:    int(math.Floor(e.knowledge)),
+		Era:          e.era,
+		EraName:      eraName(e.era),
+		GDP:          e.computeAnnualGDPLocked(),
+		Gini:         e.computeGiniLocked(),
+		CrimeRate:    e.computeCrimeRateLocked(),
+		FaithPct:     faithPct,
+		Happiness:    happyPct,
+		Criminals:    criminals,
+		Boats:        boats,
+		Colonies:     len(e.discoveredIslands),
 	}
 }
 
@@ -180,7 +231,6 @@ func (e *Engine) checkMilestonesLocked() {
 		}
 	}
 
-	// Periodic macro alerts checked once per month with cooldowns to avoid spam.
 	if e.tick%30 != 0 {
 		return
 	}
@@ -198,17 +248,37 @@ func (e *Engine) checkMilestonesLocked() {
 	}
 
 	faithSum := 0.0
+	sickCount := 0
 	for _, c := range e.citizens {
 		faithSum += c.Traits.Faith
+		if c.SickDays > 0 {
+			sickCount++
+		}
 	}
 	faithPct := int(math.Round((faithSum / float64(pop)) * 100))
 	if faithPct >= 70 && e.year-e.milestones["revival"] >= 20 {
 		e.milestones["revival"] = e.year
 		e.addChronicleLocked("faith", fmt.Sprintf("A religious revival swept the islands (%d%% avg faith).", faithPct))
 	}
+
+	if float64(sickCount)/float64(pop) >= 0.16 && sickCount >= 8 && e.year-e.milestones["epidemic"] >= 10 {
+		e.milestones["epidemic"] = e.year
+		e.addChronicleLocked("society", fmt.Sprintf("An epidemic outbreak infected %d citizens!", sickCount))
+	}
+
+	demands := e.computeIslandDemandsLocked()
+	for _, d := range demands {
+		if d.Blackout && e.year-e.milestones["blackout"] >= 8 {
+			e.milestones["blackout"] = e.year
+			e.addChronicleLocked("economy", fmt.Sprintf("Power blackout hit Island #%d (%d/%d MW)!", d.IslandID, d.PowerSupply, d.PowerDemand))
+		}
+		if d.FuelShortage && d.GasStationCount > 0 && e.year-e.milestones["fuel_crisis"] >= 10 {
+			e.milestones["fuel_crisis"] = e.year
+			e.addChronicleLocked("economy", fmt.Sprintf("Fuel shortage on Island #%d grounded motorized traffic!", d.IslandID))
+		}
+	}
 }
 
-// Analytics returns the full dashboard payload on demand via GET /api/analytics.
 func (e *Engine) Analytics() AnalyticsPayload {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -244,6 +314,7 @@ func (e *Engine) Analytics() AnalyticsPayload {
 		Day:         e.day,
 		Stats:       e.computePopStatsLocked(),
 		Professions: profs,
+		Demands:     e.sortedIslandDemandsLocked(),
 		History:     hist,
 		Chronicle:   chron,
 	}

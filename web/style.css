@@ -19,6 +19,7 @@ html, body {
   width: 100vw;
   height: 100vh;
   cursor: grab;
+  touch-action: none;
 }
 
 #map:active {
@@ -37,10 +38,11 @@ html, body {
   gap: 10px;
   padding: 10px 14px;
   background: rgba(12, 22, 36, 0.84);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(130, 175, 220, 0.22);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(130, 175, 220, 0.24);
   border-radius: 12px;
   pointer-events: auto;
+  z-index: 15;
 }
 
 .hud-group {
@@ -62,6 +64,41 @@ html, body {
 .badge.live {
   background: rgba(34, 197, 94, 0.2);
   color: #4ade80;
+}
+
+.badge.era {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+
+.badge.speed-pill {
+  background: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+.anomaly-pills {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.anom-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.anom-pill.hazard {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.anom-pill.blessing {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.4);
 }
 
 .metric {
@@ -139,7 +176,7 @@ button.accent:hover {
   position: fixed;
   bottom: 14px;
   left: 14px;
-  min-width: 220px;
+  min-width: 240px;
   padding: 10px 14px;
   background: rgba(12, 22, 36, 0.84);
   backdrop-filter: blur(8px);
@@ -148,6 +185,7 @@ button.accent:hover {
   font-size: 12px;
   line-height: 1.5;
   pointer-events: none;
+  z-index: 15;
 }
 
 .inspector-title {
@@ -158,6 +196,46 @@ button.accent:hover {
 
 .inspector-body {
   color: #9fb7d3;
+}
+
+.hud-bottom-right {
+  position: fixed;
+  bottom: 14px;
+  right: 14px;
+  width: 310px;
+  padding: 10px 14px;
+  background: rgba(12, 22, 36, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(130, 175, 220, 0.22);
+  border-radius: 10px;
+  font-size: 11.5px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.hud-bottom-right.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.hud-bottom-right.clickable:hover {
+  border-color: rgba(125, 211, 252, 0.55);
+}
+
+.event-list {
+  list-style: none;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.event-list li {
+  margin-bottom: 3px;
+}
+
+.event-list li:first-child {
+  color: #fde68a;
+  font-weight: 600;
 }
 
 .hidden {
@@ -179,6 +257,7 @@ button.accent:hover {
   font-size: 12px;
   line-height: 1.45;
   pointer-events: auto;
+  z-index: 22;
 }
 
 .card-header {
@@ -249,50 +328,6 @@ button.accent:hover {
 
 .life-log li {
   margin-bottom: 3px;
-}
-
-.badge.era {
-  background: rgba(56, 189, 248, 0.2);
-  color: #7dd3fc;
-}
-
-.hud-bottom-right {
-  position: fixed;
-  bottom: 14px;
-  right: 14px;
-  width: 310px;
-  padding: 10px 14px;
-  background: rgba(12, 22, 36, 0.84);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(130, 175, 220, 0.22);
-  border-radius: 10px;
-  font-size: 11.5px;
-  pointer-events: none;
-}
-
-.event-list {
-  list-style: none;
-  color: #cbd5e1;
-  line-height: 1.45;
-}
-
-.event-list li {
-  margin-bottom: 3px;
-}
-
-.event-list li:first-child {
-  color: #fde68a;
-  font-weight: 600;
-}
-
-.hud-bottom-right.clickable {
-  pointer-events: auto;
-  cursor: pointer;
-  transition: border-color 0.15s;
-}
-
-.hud-bottom-right.clickable:hover {
-  border-color: rgba(125, 211, 252, 0.55);
 }
 
 .analytics-drawer {
@@ -485,6 +520,10 @@ button.accent:hover {
 .chron-item.cat-economy { border-left-color: #facc15; }
 .chron-item.cat-faith { border-left-color: #c084fc; }
 .chron-item.cat-society { border-left-color: #f472b6; }
+.chron-item.cat-anomaly {
+  border-left-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+}
 
 .chron-meta {
   font-size: 10px;
@@ -492,36 +531,6 @@ button.accent:hover {
   margin-bottom: 2px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-}
-
-.badge.speed-pill {
-  background: rgba(148, 163, 184, 0.18);
-  color: #e2e8f0;
-}
-
-.anomaly-pills {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.anom-pill {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 999px;
-}
-
-.anom-pill.hazard {
-  background: rgba(239, 68, 68, 0.22);
-  color: #fca5a5;
-  border: 1px solid rgba(248, 113, 113, 0.4);
-}
-
-.anom-pill.blessing {
-  background: rgba(34, 197, 94, 0.22);
-  color: #86efac;
-  border: 1px solid rgba(74, 222, 128, 0.4);
 }
 
 .god-btn.unlocked {
@@ -654,9 +663,4 @@ button.accent:hover {
   background: rgba(220, 38, 38, 0.3);
   border-color: rgba(248, 113, 113, 0.5);
   color: #fecaca;
-}
-
-.chron-item.cat-anomaly {
-  border-left-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.08);
 }

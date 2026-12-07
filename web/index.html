@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Island Civilization Sim</title>
   <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <canvas id="map"></canvas>
@@ -45,6 +53,7 @@
       <button id="btn-analytics">Analytics</button>
       <button id="btn-chronicle">Chronicle</button>
       <button id="btn-fog" title="Preview undiscovered outer islands">Peek Fog</button>
+      <button id="btn-view" title="Cycle 3D camera angle">View: 3D</button>
       <button id="btn-recenter">Center</button>
       <button id="btn-god" class="god-btn">🔒 God Mode</button>
     </div>
@@ -119,6 +128,7 @@
       <div class="section-label" style="margin-top:16px">Anomaly Injector</div>
       <div class="anomaly-list" id="anomaly-list"></div>
       <div class="god-error hidden" id="god-runtime-err"></div>
+
       <div class="section-label" style="margin-top:16px">Persistence</div>
       <div class="seed-row">
         <button id="btn-save-now" style="width:100%">Save Snapshot Now</button>
@@ -130,7 +140,7 @@
   <aside class="hud-bottom-left" id="tile-inspector">
     <div class="inspector-title">Hover a tile · Click a citizen</div>
     <div class="inspector-body" id="inspector-body">
-      Drag to pan · Scroll to zoom
+      Left-drag: Pan · Right-drag: Rotate · Scroll: Zoom
     </div>
   </aside>
 
@@ -159,8 +169,8 @@
     </div>
   </aside>
 
-  <script src="app.js"></script>
-  <script src="analytics.js"></script>
-  <script src="godmode.js"></script>
+  <script type="module" src="app.js"></script>
+  <script defer src="analytics.js"></script>
+  <script defer src="godmode.js"></script>
 </body>
 </html>

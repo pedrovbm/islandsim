@@ -12,7 +12,7 @@ import (
 	"islandsim/internal/world"
 )
 
-const DefaultMaxCatchUpDays = 50 * DaysPerYear // Cap catch-up at 50 simulated years per wake
+const DefaultMaxCatchUpDays = 50 * DaysPerYear
 
 type SavedAnomaly struct {
 	ID        string `json:"id"`
@@ -37,6 +37,10 @@ type WorldSnapshot struct {
 	Citizens       []*Citizen     `json:"citizens"`
 	NamesByID      map[int]string `json:"namesById"`
 	Buildings      []*Building    `json:"buildings"`
+	Roads          []*Road        `json:"roads"`
+
+	CrudeByIsland map[int]float64 `json:"crudeByIsland"`
+	FuelByIsland  map[int]float64 `json:"fuelByIsland"`
 
 	TotalBirths int     `json:"totalBirths"`
 	TotalDeaths int     `json:"totalDeaths"`
@@ -61,7 +65,6 @@ type WorldSnapshot struct {
 	Anomalies         []SavedAnomaly   `json:"anomalies"`
 }
 
-// ExportSnapshot serializes and gzip-compresses the full simulation state.
 func (e *Engine) ExportSnapshot() ([]byte, error) {
 	e.mu.RLock()
 	anoms := make([]SavedAnomaly, len(e.anomalies))
@@ -75,7 +78,7 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 	}
 
 	snap := WorldSnapshot{
-		Version:           1,
+		Version:           3,
 		SavedAt:           time.Now().UTC(),
 		World:             e.world,
 		Tick:              e.tick,
@@ -88,6 +91,9 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 		Citizens:          e.citizens,
 		NamesByID:         e.namesByID,
 		Buildings:         e.buildings,
+		Roads:             e.roads,
+		CrudeByIsland:     e.crudeByIsland,
+		FuelByIsland:      e.fuelByIsland,
 		TotalBirths:       e.totalBirths,
 		TotalDeaths:       e.totalDeaths,
 		Knowledge:         e.knowledge,
@@ -130,7 +136,6 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ImportSnapshot restores a previously saved gzipped snapshot into the engine.
 func (e *Engine) ImportSnapshot(gzData []byte) error {
 	zr, err := gzip.NewReader(bytes.NewReader(gzData))
 	if err != nil {
@@ -192,6 +197,26 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 		}
 	}
 
+	e.roads = snap.Roads
+	e.roadByTile = make(map[int]*Road, len(e.roads))
+	for _, r := range e.roads {
+		e.roadByTile[r.Y*e.world.Width+r.X] = r
+		if r.Bridge {
+			e.world.SetBridge(r.X, r.Y, true)
+		}
+	}
+	e.vehicles = nil
+	e.nextVehicleID = 1
+
+	e.crudeByIsland = snap.CrudeByIsland
+	if e.crudeByIsland == nil {
+		e.crudeByIsland = make(map[int]float64)
+	}
+	e.fuelByIsland = snap.FuelByIsland
+	if e.fuelByIsland == nil {
+		e.fuelByIsland = make(map[int]float64)
+	}
+
 	e.totalBirths = snap.TotalBirths
 	e.totalDeaths = snap.TotalDeaths
 	e.knowledge = snap.Knowledge
@@ -229,13 +254,15 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 		}
 	}
 
+	if len(e.roads) == 0 {
+		e.rebuildRoadsForExistingBuildingsLocked()
+	}
+	e.roadsDirty = true
 	e.lastSimAt = time.Now().UTC()
 	e.dirty = false
 	return nil
 }
 
-// CatchUp runs missed simulated days headlessly based on real wall-clock elapsed time.
-// Respects pause (speed == 0) and caps total work to keep wake-on-visit latency low.
 func (e *Engine) CatchUp(elapsed time.Duration) (int, time.Duration) {
 	if elapsed <= 0 {
 		return 0, 0
@@ -249,8 +276,6 @@ func (e *Engine) CatchUp(elapsed time.Duration) (int, time.Duration) {
 		return 0, 0
 	}
 
-	// Base cadence is 2 simulated days/sec at 1x speed.
-	// Cap offline effective speed to 10x so brief sleeps don't fast-forward millennia.
 	effSpeed := e.speed
 	if effSpeed > 10 {
 		effSpeed = 10
