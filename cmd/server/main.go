@@ -72,6 +72,7 @@ func main() {
 	defer store.Close()
 
 	engine := sim.NewEngine(seed)
+	engine.SetPopulationLimit(envInt("POPULATION_LIMIT", sim.PopulationLimit))
 	anomalies.RegisterDefaults(engine)
 	engine.SetMaxCatchUpDays(maxCatchUpYears * sim.DaysPerYear)
 	if idleSleepSec > 0 {
@@ -162,6 +163,21 @@ func main() {
 		detail, ok := engine.CitizenDetail(id)
 		if !ok {
 			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(detail)
+	})
+
+	mux.HandleFunc("GET /api/building", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.Atoi(r.URL.Query().Get("id"))
+		if err != nil || id < 1 {
+			http.Error(w, "invalid id", http.StatusBadRequest)
+			return
+		}
+		detail, ok := engine.BuildingDetail(id)
+		if !ok {
+			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

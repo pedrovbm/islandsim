@@ -1,0 +1,174 @@
+package sim
+
+import (
+	"slices"
+
+	"islandsim/internal/world"
+)
+
+type AnimalDispersal struct {
+	X    int      `json:"x"`
+	Y    int      `json:"y"`
+	Path [][2]int `json:"path,omitempty"`
+}
+
+func (e *Engine) stepAnimalDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal) bool {
+	if kind.class != "bird" || a.DomesticGeneration > 0 {
+		return false
+	}
+	trip := a.Brain.Dispersal
+	if trip == nil {
+		// Adults disperse when they have no viable mate or their territory is crowded.
+		if a.AgeDays < kind.maturity || a.Brain.Satiety < 28 || (e.tick+uint64(a.ID))%77 != 0 {
+			return false
+		}
+		mates, neighbors := 0, 0
+		nearbyAnimals(grid, a, 18, func(other *Animal, _ int) {
+			if !breedsTogether(a, other) {
+				return
+			}
+			neighbors++
+			if other.Sex != a.Sex && other.AgeDays >= kind.maturity && !closeAnimalKin(a, other) {
+				mates++
+			}
+		})
+		if mates > 0 && (neighbors < 10 || a.roll() > 0.18) {
+			return false
+		}
+		trip = e.findBirdHabitatLocked(a, kind, grid)
+		if trip == nil {
+			return false
+		}
+		a.Brain.Dispersal = trip
+	}
+	a.Brain.Behavior = "Flying to another habitat"
+	a.X += max(-3, min(3, trip.X-a.X))
+	a.Y += max(-3, min(3, trip.Y-a.Y))
+	if tile := e.world.At(a.X, a.Y); tile != nil {
+		a.IslandID = tile.IslandID
+	}
+	if a.X == trip.X && a.Y == trip.Y {
+		a.Brain.Dispersal = nil
+	}
+	return true
+}
+
+func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal) *AnimalDispersal {
+	type patch struct {
+		tile  *world.Tile
+		score float64
+	}
+	patches := make(map[int]patch)
+	for i := range e.world.Tiles {
+		t := &e.world.Tiles[i]
+		if t.IslandID <= 0 || t.IslandID == a.IslandID || t.Biome != kind.habitat {
+			continue
+		}
+		d := animalDistance(a.X, a.Y, t.X, t.Y)
+		if d > 72*72 {
+			continue
+		}
+		score := float64(d)
+		for _, other := range grid[animalCell{t.IslandID, t.X / 8, t.Y / 8}] {
+			if other.Species == a.Species && other.Sex != a.Sex && !closeAnimalKin(a, other) {
+				score -= 1700
+				break
+			}
+		}
+		if current, ok := patches[t.IslandID]; !ok || score < current.score {
+			patches[t.IslandID] = patch{t, score}
+		}
+	}
+	var destination *world.Tile
+	best := 0.0
+	for _, p := range patches {
+		if destination == nil || p.score < best || (p.score == best && p.tile.IslandID < destination.IslandID) {
+			destination, best = p.tile, p.score
+		}
+	}
+	if destination == nil {
+		return nil
+	}
+	return &AnimalDispersal{X: destination.X, Y: destination.Y}
+}
+
+// Wolves and foxes leave a crowded patch or search beyond their local family for a mate.
+func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, barriers map[int]*Building) bool {
+	if (a.Species != "wolf" && a.Species != "fox") || a.DomesticGeneration > 0 {
+		return false
+	}
+	if a.Brain.Dispersal != nil && len(a.Brain.Dispersal.Path) == 0 {
+		a.Brain.Dispersal = nil
+	}
+	if a.Brain.Dispersal == nil {
+		if a.AgeDays < kind.maturity || a.Brain.Satiety < 37 || (e.tick+uint64(a.ID))%112 != 0 {
+			return false
+		}
+		nearMate, distance := false, 56*56+1
+		var destination *Animal
+		nearbyAnimals(grid, a, 56, func(other *Animal, d int) {
+			if other.Species != a.Species || other.Sex == a.Sex || other.AgeDays < kind.maturity ||
+				other.DomesticGeneration > 0 || closeAnimalKin(a, other) {
+				return
+			}
+			nearMate = nearMate || d <= 15*15
+			if d < distance {
+				destination, distance = other, d
+			}
+		})
+		if nearMate || destination == nil {
+			return false
+		}
+		path := e.wildlifeLandPathLocked(a, destination.X, destination.Y, barriers)
+		if len(path) == 0 {
+			return false
+		}
+		a.Brain.Dispersal = &AnimalDispersal{X: destination.X, Y: destination.Y, Path: path}
+	}
+	trip := a.Brain.Dispersal
+	a.Brain.Behavior = "Searching for a new territory"
+	next := trip.Path[0]
+	e.moveAnimalWithBarriersLocked(a, next[0], next[1], barriers)
+	if a.X != next[0] || a.Y != next[1] || len(trip.Path) == 1 {
+		a.Brain.Dispersal = nil
+	} else {
+		trip.Path = trip.Path[1:]
+	}
+	return true
+}
+
+func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers map[int]*Building) [][2]int {
+	type tilepoint = [2]int
+	start, goal := tilepoint{a.X, a.Y}, tilepoint{gx, gy}
+	queue := []tilepoint{start}
+	from := map[tilepoint]tilepoint{start: start}
+	for i := 0; i < len(queue) && i < 4200; i++ {
+		at := queue[i]
+		if at == goal {
+			var path []tilepoint
+			for at != start {
+				path = append(path, at)
+				at = from[at]
+			}
+			slices.Reverse(path)
+			return path
+		}
+		for _, step := range [4]tilepoint{{1, 0}, {0, 1}, {-1, 0}, {0, -1}} {
+			next := tilepoint{at[0] + step[0], at[1] + step[1]}
+			if _, seen := from[next]; seen {
+				continue
+			}
+			tile := e.world.At(next[0], next[1])
+			if tile == nil || tile.IslandID != a.IslandID || !e.world.IsWalkable(next[0], next[1]) {
+				continue
+			}
+			key := tile.Y*e.world.Width + tile.X
+			if e.buildingByTile[key] != nil || barriers[key] != nil {
+				continue
+			}
+			from[next] = at
+			queue = append(queue, next)
+		}
+	}
+	return nil
+}

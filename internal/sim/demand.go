@@ -11,20 +11,38 @@ const (
 	ProjectNone BuildProject = iota
 	ProjectHouse
 	ProjectUpgrade
+	ProjectUpgradeFarm
 	ProjectMarket
 	ProjectShrine
+	ProjectCampfire
+	ProjectFarm
 	ProjectCityHall
 	ProjectSchool
+	ProjectUniversity
+	ProjectLab
 	ProjectHospital
 	ProjectPolice
 	ProjectFireStation
+	ProjectTavern
+	ProjectGuildHall
+	ProjectTheater
+	ProjectMall
+	ProjectStadium
+	ProjectAirport
 	ProjectFactory
 	ProjectPower
+	ProjectFusion
 	ProjectOffice
+	ProjectArcology
+	ProjectSpaceport
 	ProjectPark
 	ProjectDock
 	ProjectOilRig
 	ProjectGasStation
+	ProjectWasteYard
+	ProjectGraveyard
+	ProjectFortification
+	ProjectWildlifeProtection
 )
 
 type IslandDemand struct {
@@ -35,21 +53,43 @@ type IslandDemand struct {
 	OpenBeds         int `json:"openBeds"`
 	ResidentialCount int `json:"residential"`
 	UpgradeableHomes int `json:"upgradeable"`
+	FarmCount        int `json:"farms"`
+	UpgradeableFarms int `json:"upgradeableFarms"`
 
-	CityHallCount    int `json:"cityHalls"`
-	SchoolCount      int `json:"schools"`
-	HospitalCount    int `json:"hospitals"`
-	PoliceCount      int `json:"police"`
-	FireStationCount int `json:"fireStations"`
-	FactoryCount     int `json:"factories"`
-	PowerPlantCount  int `json:"powerPlants"`
-	OfficeCount      int `json:"offices"`
-	ParkCount        int `json:"parks"`
-	MarketCount      int `json:"markets"`
-	ShrineCount      int `json:"shrines"`
-	DockCount        int `json:"docks"`
-	OilRigCount      int `json:"oilRigs"`
-	GasStationCount  int `json:"gasStations"`
+	CampfireCount          int     `json:"campfires"`
+	CityHallCount          int     `json:"cityHalls"`
+	SchoolCount            int     `json:"schools"`
+	UniversityCount        int     `json:"universities"`
+	LabCount               int     `json:"labs"`
+	HospitalCount          int     `json:"hospitals"`
+	PoliceCount            int     `json:"police"`
+	FireStationCount       int     `json:"fireStations"`
+	TavernCount            int     `json:"taverns"`
+	GuildHallCount         int     `json:"guildHalls"`
+	TheaterCount           int     `json:"theaters"`
+	MallCount              int     `json:"malls"`
+	StadiumCount           int     `json:"stadiums"`
+	AirportCount           int     `json:"airports"`
+	FactoryCount           int     `json:"factories"`
+	PowerPlantCount        int     `json:"powerPlants"`
+	FusionCount            int     `json:"fusions"`
+	OfficeCount            int     `json:"offices"`
+	ArcologyCount          int     `json:"arcologies"`
+	SpaceportCount         int     `json:"spaceports"`
+	ParkCount              int     `json:"parks"`
+	MarketCount            int     `json:"markets"`
+	ShrineCount            int     `json:"shrines"`
+	DockCount              int     `json:"docks"`
+	OilRigCount            int     `json:"oilRigs"`
+	GasStationCount        int     `json:"gasStations"`
+	WorkshopCount          int     `json:"workshops"`
+	WasteYardCount         int     `json:"wasteYards"`
+	FortificationLevel     int     `json:"fortificationLevel"`
+	FortificationCondition int     `json:"fortificationCondition"`
+	GraveyardCount         int     `json:"graveyards"`
+	VacantHomes            int     `json:"vacantHomes"`
+	WasteBacklog           float64 `json:"wasteBacklog"`
+	PendingBurials         int     `json:"pendingBurials"`
 
 	ActiveFires  int     `json:"activeFires"`
 	PowerDemand  int     `json:"powerDemand"`
@@ -59,22 +99,41 @@ type IslandDemand struct {
 	CrudeStock   int     `json:"crudeStock"`
 	FuelStock    int     `json:"fuelStock"`
 	FuelShortage bool    `json:"fuelShortage"`
+	CrimeRate    float64 `json:"crimeRate"`
 
-	HousingDeficit  int `json:"housingDeficit"`
-	CityHallNeed    int `json:"cityHallNeed"`
-	SchoolNeed      int `json:"schoolNeed"`
-	HospitalNeed    int `json:"hospitalNeed"`
-	PoliceNeed      int `json:"policeNeed"`
-	FireStationNeed int `json:"fireStationNeed"`
-	FactoryNeed     int `json:"factoryNeed"`
-	PowerNeed       int `json:"powerNeed"`
-	OfficeNeed      int `json:"officeNeed"`
-	ParkNeed        int `json:"parkNeed"`
-	MarketNeed      int `json:"marketNeed"`
-	ShrineNeed      int `json:"shrineNeed"`
-	DockNeed        int `json:"dockNeed"`
-	OilRigNeed      int `json:"oilRigNeed"`
-	GasStationNeed  int `json:"gasStationNeed"`
+	HousingDeficit         int               `json:"housingDeficit"`
+	CampfireNeed           int               `json:"campfireNeed"`
+	FarmNeed               int               `json:"farmNeed"`
+	CityHallNeed           int               `json:"cityHallNeed"`
+	SchoolNeed             int               `json:"schoolNeed"`
+	UniversityNeed         int               `json:"universityNeed"`
+	LabNeed                int               `json:"labNeed"`
+	HospitalNeed           int               `json:"hospitalNeed"`
+	PoliceNeed             int               `json:"policeNeed"`
+	FireStationNeed        int               `json:"fireStationNeed"`
+	TavernNeed             int               `json:"tavernNeed"`
+	GuildHallNeed          int               `json:"guildHallNeed"`
+	TheaterNeed            int               `json:"theaterNeed"`
+	MallNeed               int               `json:"mallNeed"`
+	StadiumNeed            int               `json:"stadiumNeed"`
+	AirportNeed            int               `json:"airportNeed"`
+	FactoryNeed            int               `json:"factoryNeed"`
+	PowerNeed              int               `json:"powerNeed"`
+	FusionNeed             int               `json:"fusionNeed"`
+	OfficeNeed             int               `json:"officeNeed"`
+	ArcologyNeed           int               `json:"arcologyNeed"`
+	SpaceportNeed          int               `json:"spaceportNeed"`
+	ParkNeed               int               `json:"parkNeed"`
+	MarketNeed             int               `json:"marketNeed"`
+	ShrineNeed             int               `json:"shrineNeed"`
+	DockNeed               int               `json:"dockNeed"`
+	OilRigNeed             int               `json:"oilRigNeed"`
+	GasStationNeed         int               `json:"gasStationNeed"`
+	WasteYardNeed          int               `json:"wasteYardNeed"`
+	WildlifeProtectionNeed int               `json:"wildlifeProtectionNeed"`
+	Wildlife               WildlifeIncidents `json:"wildlife"`
+	FortificationNeed      int               `json:"fortificationNeed"`
+	GraveyardNeed          int               `json:"graveyardNeed"`
 
 	HousingPressure   int `json:"housingPressure"`
 	FoodPressure      int `json:"foodPressure"`
@@ -84,12 +143,21 @@ type IslandDemand struct {
 	EducationPressure int `json:"educationPressure"`
 	PowerPressure     int `json:"powerPressure"`
 	FuelPressure      int `json:"fuelPressure"`
+	LeisurePressure   int `json:"leisurePressure"`
+}
+
+func (d IslandDemand) EntertainmentCount() int {
+	return d.ParkCount + d.TavernCount + d.TheaterCount + d.MallCount + d.StadiumCount
 }
 
 func (d IslandDemand) CivicNeedsTotal() int {
-	return d.CityHallNeed + d.SchoolNeed + d.HospitalNeed + d.PoliceNeed +
-		d.FireStationNeed + d.FactoryNeed + d.PowerNeed + d.OfficeNeed +
-		d.ParkNeed + d.MarketNeed + d.DockNeed + d.OilRigNeed + d.GasStationNeed
+	return d.CampfireNeed + d.FarmNeed + d.CityHallNeed + d.SchoolNeed +
+		d.UniversityNeed + d.LabNeed + d.HospitalNeed + d.PoliceNeed +
+		d.FireStationNeed + d.TavernNeed + d.GuildHallNeed + d.TheaterNeed +
+		d.MallNeed + d.StadiumNeed + d.AirportNeed + d.FactoryNeed +
+		d.PowerNeed + d.FusionNeed + d.OfficeNeed + d.ArcologyNeed +
+		d.SpaceportNeed + d.ParkNeed + d.MarketNeed + d.DockNeed +
+		d.OilRigNeed + d.GasStationNeed + d.WasteYardNeed + d.GraveyardNeed + d.FortificationNeed + d.WildlifeProtectionNeed
 }
 
 func (d IslandDemand) ConstructionDemand() float64 {
@@ -98,35 +166,15 @@ func (d IslandDemand) ConstructionDemand() float64 {
 		score += math.Min(1.0, float64(d.HousingDeficit)/12.0)
 	}
 	if civic := d.CivicNeedsTotal(); civic > 0 {
-		score += math.Min(0.75, float64(civic)*0.22)
+		score += math.Min(0.85, float64(civic)*0.22)
 	}
-	if d.UpgradeableHomes > 0 {
-		score += 0.2
+	if d.PowerNeed > 0 || d.FusionNeed > 0 || d.OilRigNeed > 0 || d.GasStationNeed > 0 || d.FarmNeed > 0 {
+		score += 0.35
+	}
+	if d.UpgradeableHomes > 0 || d.UpgradeableFarms > 0 {
+		score += 0.22
 	}
 	return clamp(score, 0, 1)
-}
-
-func buildingPowerDraw(b *Building) int {
-	switch b.Kind {
-	case "hut":
-		if b.Level == 3 {
-			return 3
-		}
-		if b.Level >= 4 {
-			return 6
-		}
-		return 0
-	case "hospital", "police", "fire_station", "school", "city_hall", "dock", "gas_station":
-		return 4
-	case "oil_rig":
-		return 6
-	case "factory":
-		return 10
-	case "office":
-		return 12
-	default:
-		return 0
-	}
 }
 
 func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
@@ -153,7 +201,7 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 	for _, c := range e.citizens {
 		d := ensure(c.IslandID)
 		d.Population++
-		if c.HomeID == 0 && !c.OnBoat {
+		if c.HomeID == 0 && !c.OnBoat && c.JailedDays == 0 {
 			d.Homeless++
 		}
 		foodStockSum[c.IslandID] += c.FoodStock
@@ -170,7 +218,7 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 		}
 	}
 
-	maxHomeLvl := e.era + 1
+	maxFarmLvl := e.maxFarmLevelLocked()
 	totalBuildingsByIsland := make(map[int]int)
 
 	for _, b := range e.buildings {
@@ -180,34 +228,84 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 			d.ActiveFires++
 		}
 		d.PowerDemand += buildingPowerDraw(b)
+		if wildlifeProtectionNeed(b) > 0 {
+			d.WildlifeProtectionNeed++
+		}
+		if isResidentialKind(b.Kind) && !b.OnFire && len(b.Occupants) == 0 {
+			d.VacantHomes++
+		}
 
 		switch b.Kind {
 		case "hut":
+			if b.OnFire {
+				continue
+			}
 			d.ResidentialCount++
-			capBeds := b.Capacity()
+			capBeds := buildingCapacity(b.Kind, b.Level)
 			d.HousingCap += capBeds
 			if free := capBeds - len(b.Occupants); free > 0 {
 				d.OpenBeds += free
 			}
-			if b.Level < maxHomeLvl {
+			if b.Level < e.maxHomeLevelAtLocked(b.X, b.Y, b.IslandID) {
 				d.UpgradeableHomes++
 			}
+		case "arcology":
+			d.ArcologyCount++
+			if b.OnFire {
+				continue
+			}
+			d.ResidentialCount++
+			capBeds := buildingCapacity(b.Kind, b.Level)
+			d.HousingCap += capBeds
+			if free := capBeds - len(b.Occupants); free > 0 {
+				d.OpenBeds += free
+			}
+		case "farm":
+			d.FarmCount++
+			if !b.OnFire {
+				foodStockSum[b.IslandID] += b.FoodReserve
+			}
+			if b.Level < maxFarmLvl {
+				d.UpgradeableFarms++
+			}
+		case "campfire":
+			d.CampfireCount++
 		case "city_hall":
 			d.CityHallCount++
 		case "school":
 			d.SchoolCount++
+		case "university":
+			d.UniversityCount++
+		case "lab":
+			d.LabCount++
 		case "hospital":
 			d.HospitalCount++
 		case "police":
 			d.PoliceCount++
 		case "fire_station":
 			d.FireStationCount++
+		case "tavern":
+			d.TavernCount++
+		case "guild_hall":
+			d.GuildHallCount++
+		case "theater":
+			d.TheaterCount++
+		case "mall":
+			d.MallCount++
+		case "stadium":
+			d.StadiumCount++
+		case "airport":
+			d.AirportCount++
 		case "factory":
 			d.FactoryCount++
 		case "power":
 			d.PowerPlantCount++
+		case "fusion":
+			d.FusionCount++
 		case "office":
 			d.OfficeCount++
+		case "spaceport":
+			d.SpaceportCount++
 		case "park":
 			d.ParkCount++
 		case "market":
@@ -220,10 +318,43 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 			d.OilRigCount++
 		case "gas_station":
 			d.GasStationCount++
+		case "workshop":
+			d.WorkshopCount++
+		case "waste_yard":
+			d.WasteYardCount++
+		case "fortification":
+			if b.Fortification != nil && !b.OnFire {
+				d.FortificationLevel = b.Level
+				d.FortificationCondition = b.Fortification.Condition
+			}
+		case "graveyard":
+			if b.Burials < gravesPerYard {
+				d.GraveyardCount++
+			}
 		}
 	}
 
-	crimeRate := e.computeCrimeRateLocked()
+	hasDomestication := e.hasTechLocked("domestication")
+	hasSailing := e.hasTechLocked("sailing")
+	hasCurrency := e.hasTechLocked("currency")
+	hasWriting := e.hasTechLocked("writing")
+	hasMetallurgy := e.hasTechLocked("metallurgy")
+	hasCivicLaw := e.hasTechLocked("civic_law")
+	hasScholarship := e.hasTechLocked("scholarship")
+	hasMedicine := e.hasTechLocked("medicine")
+	hasFireTech := e.hasTechLocked("sanitation_fire")
+	hasSteam := e.hasTechLocked("steam_power")
+	hasElectricity := e.hasTechLocked("electricity")
+	hasMassCulture := e.hasTechLocked("mass_culture")
+	hasComputing := e.hasTechLocked("computing")
+	hasAviation := e.hasTechLocked("aviation")
+	hasFusion := e.hasTechLocked("fusion_power")
+	hasArcology := e.hasTechLocked("arcology")
+	hasOrbital := e.hasTechLocked("orbital_launch")
+	hasOil := e.hasTechLocked("oil_drilling")
+	hasCombustion := e.hasTechLocked("combustion")
+	hasSkyscrapers := e.hasTechLocked("steel_framing")
+
 	result := make(map[int]IslandDemand, len(demands))
 
 	for id, d := range demands {
@@ -232,15 +363,21 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 			continue
 		}
 
-		if d.PowerPlantCount > 0 {
-			maxSupply := d.PowerPlantCount * 90
-			supply := d.PowerPlantCount*20 + engineersByIsland[id]*25
+		islandCrime := 0.0
+		if e.crimeByIsland != nil {
+			islandCrime = (e.crimeByIsland[id] / math.Max(12.0, float64(d.Population))) * 14.0
+		}
+		d.CrimeRate = math.Round(islandCrime*10) / 10
+
+		if d.PowerPlantCount > 0 || d.FusionCount > 0 {
+			maxSupply := d.PowerPlantCount*140 + d.FusionCount*420
+			supply := d.PowerPlantCount*40 + d.FusionCount*240 + engineersByIsland[id]*32
 			if supply > maxSupply {
 				supply = maxSupply
 			}
 			d.PowerSupply = supply
 		}
-		if d.PowerDemand > 0 && e.era >= EraIndustrial {
+		if d.PowerDemand > 0 && hasElectricity {
 			d.PowerRatio = clamp(float64(d.PowerSupply)/float64(d.PowerDemand), 0, 1)
 			d.Blackout = d.PowerSupply < d.PowerDemand
 		} else {
@@ -248,122 +385,250 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 			d.Blackout = false
 		}
 
-		// Fuel & Crude Reserves (Industrial+ Era)
 		crude := e.crudeByIsland[id]
 		fuel := e.fuelByIsland[id]
 		d.CrudeStock = int(math.Round(crude))
 		d.FuelStock = int(math.Round(fuel))
-		if e.era >= EraIndustrial {
+		if hasCombustion && d.Population >= 14 {
 			d.FuelShortage = d.GasStationCount == 0 || fuel < 4.0
 		}
 
-		baseDeficit := d.Homeless - d.OpenBeds
-		if baseDeficit < 0 {
-			baseDeficit = 0
+		// Construction supplies only the beds existing residences cannot provide.
+		d.HousingDeficit = max(0, d.Homeless-d.OpenBeds)
+		d.WasteBacklog = math.Round(e.wasteByIsland[id]*10) / 10
+		d.PendingBurials = e.pendingBurials[id]
+		if d.ResidentialCount > 0 {
+			d.Wildlife = e.wildlifeIncidents[id]
+			recentWildlifeAttack := d.Wildlife.Attacks > 0 && e.tick-min(e.tick, d.Wildlife.LastAttack) < 3*DaysPerYear
+			desired := 0
+			if recentWildlifeAttack {
+				desired = 1
+			}
+			if e.exposedSettlementLocked(id) {
+				desired = e.fortificationLevelLocked()
+			}
+			if desired > 0 && (d.FortificationLevel < desired || d.FortificationCondition < 65) {
+				d.FortificationNeed = 1
+			}
+			if d.WasteBacklog >= 12 {
+				d.WasteYardNeed = max(0, (d.Population+79)/80-d.WasteYardCount)
+			}
+			if d.PendingBurials > 0 && d.GraveyardCount == 0 {
+				d.GraveyardNeed = 1
+			}
 		}
-		buffer := 0
-		if d.Population >= 12 && d.OpenBeds < 4 {
-			buffer = 4 - d.OpenBeds
-		}
-		d.HousingDeficit = baseDeficit + buffer
 
-		if d.Population >= 22 && d.CityHallCount == 0 {
-			d.CityHallNeed = 1
-		}
-		if d.Population >= 20 {
-			target := 1 + d.Population/95
-			if d.SchoolCount < target {
-				d.SchoolNeed = target - d.SchoolCount
-			}
-		}
-		if d.Population >= 26 || sickCount[id] >= 3 {
-			target := 1 + d.Population/110
-			if d.HospitalCount < target {
-				d.HospitalNeed = target - d.HospitalCount
-			}
-		}
-		if d.Population >= 28 || crimeRate >= 5.0 {
-			target := 1 + d.Population/115
-			if d.PoliceCount < target {
-				d.PoliceNeed = target - d.PoliceCount
-			}
-		}
-		if totalBuildingsByIsland[id] >= 8 || d.ActiveFires > 0 {
-			target := 1 + totalBuildingsByIsland[id]/38
-			if d.FireStationCount < target {
-				d.FireStationNeed = target - d.FireStationCount
-			}
-		}
-		if e.era >= EraAgrarian && d.Population >= 20 {
-			target := 1 + d.Population/60
-			if d.MarketCount < target {
-				d.MarketNeed = target - d.MarketCount
-			}
-		}
-		if e.era >= EraAgrarian && d.Population >= 22 {
-			target := 1
-			if d.Population >= 120 {
-				target = 2
-			}
-			if d.DockCount < target {
-				d.DockNeed = target - d.DockCount
-			}
-		}
-		if e.era >= EraAgrarian && d.Population >= 30 {
-			target := 1 + d.Population/75
-			if d.FactoryCount < target {
-				d.FactoryNeed = target - d.FactoryCount
-			}
-		}
-		if e.era >= EraIndustrial {
-			neededPlants := 1
-			if d.PowerDemand > 0 {
-				neededPlants = int(math.Ceil(float64(d.PowerDemand+15) / 65.0))
-			}
-			if d.PowerPlantCount < neededPlants {
-				d.PowerNeed = neededPlants - d.PowerPlantCount
+		// Step 2: Colony Bootstrap + 6-Era Tech-Gated Unlocks.
+		if d.ResidentialCount > 0 {
+			// Tribal Campfire Circle (early research & storytelling hub before Schools exist).
+			if !hasWriting && d.SchoolCount == 0 && d.Population >= 10 && d.CampfireCount == 0 {
+				d.CampfireNeed = 1
 			}
 
-			// Oil Pumpjacks unlock in Industrial Era on islands with remaining crude deposits.
-			if d.Population >= 20 && e.world.CountOilTiles(id) > 0 {
-				targetRigs := 1 + d.Population/95
-				if targetRigs > 3 {
-					targetRigs = 3
+			// Visible Farm Plots unlock as soon as Crop Domestication is discovered.
+			if hasDomestication && d.Population >= 4 {
+				popPerFarm := 22 + maxFarmLvl*7
+				targetFarms := 1 + d.Population/popPerFarm
+				if foodStockSum[id] < float64(d.Population)*3 {
+					targetFarms += d.Population / (2 * popPerFarm)
 				}
-				if d.OilRigCount < targetRigs {
-					d.OilRigNeed = targetRigs - d.OilRigCount
+				if d.FarmCount < targetFarms {
+					d.FarmNeed = targetFarms - d.FarmCount
 				}
 			}
 
-			// Gas Stations refine crude into usable fuel and are strictly required for cars.
-			if d.Population >= 20 {
-				targetGas := 1 + d.Population/85
-				if d.GasStationCount < targetGas {
-					d.GasStationNeed = targetGas - d.GasStationCount
+			if hasSailing && d.Population >= 4 {
+				targetDock := 1
+				if d.Population >= 120 {
+					targetDock = 2
+				}
+				if d.DockCount < targetDock {
+					d.DockNeed = targetDock - d.DockCount
+				}
+			}
+
+			if hasCurrency && d.Population >= 10 {
+				target := 1 + d.Population/65
+				if d.MarketCount < target {
+					d.MarketNeed = target - d.MarketCount
+				}
+			}
+
+			if hasWriting && d.Population >= 14 {
+				target := 1 + d.Population/95
+				if d.SchoolCount < target {
+					d.SchoolNeed = target - d.SchoolCount
+				}
+			}
+
+			if d.Population >= 14 {
+				if (hasCurrency || hasCivicLaw) && d.Population >= 18 {
+					target := 1 + d.Population/95
+					if target > 3 {
+						target = 3
+					}
+					if d.TavernCount < target {
+						d.TavernNeed = target - d.TavernCount
+					}
+				}
+				if hasCivicLaw && hasMetallurgy && d.Population >= 26 {
+					target := 1 + d.Population/120
+					if target > 2 {
+						target = 2
+					}
+					if d.GuildHallCount < target {
+						d.GuildHallNeed = target - d.GuildHallCount
+					}
+				}
+				if hasScholarship && d.Population >= 30 {
+					target := 1 + d.Population/130
+					if target > 2 {
+						target = 2
+					}
+					if d.UniversityCount < target {
+						d.UniversityNeed = target - d.UniversityCount
+					}
+				}
+				if hasComputing && d.Population >= 42 {
+					target := 1 + d.Population/140
+					if target > 2 {
+						target = 2
+					}
+					if d.LabCount < target {
+						d.LabNeed = target - d.LabCount
+					}
+				}
+
+				if hasCivicLaw && d.Population >= 22 && d.ResidentialCount >= 3 && d.CityHallCount == 0 {
+					d.CityHallNeed = 1
+				}
+				if hasMedicine && (d.Population >= 20 || sickCount[id] >= 3) {
+					target := 1 + d.Population/110
+					if d.HospitalCount < target {
+						d.HospitalNeed = target - d.HospitalCount
+					}
+				}
+				if hasCivicLaw && (d.Population >= 26 || (d.Population >= 16 && islandCrime >= 5.0)) {
+					target := 1 + d.Population/115
+					if d.PoliceCount < target {
+						d.PoliceNeed = target - d.PoliceCount
+					}
+				}
+				if (hasFireTech && totalBuildingsByIsland[id] >= 6) || (e.hasTechLocked("masonry") && d.ActiveFires > 0) {
+					target := 1 + totalBuildingsByIsland[id]/36
+					if d.FireStationCount < target {
+						d.FireStationNeed = target - d.FireStationCount
+					}
+				}
+				if hasSteam && d.Population >= 24 {
+					target := 1 + d.Population/75
+					if d.FactoryCount < target {
+						d.FactoryNeed = target - d.FactoryCount
+					}
+				}
+
+				// Power grid: Fusion Reactors supersede Energy Towers once Nuclear Fusion unlocks.
+				if hasFusion {
+					neededFusion := 1
+					if d.PowerDemand > 0 {
+						neededFusion = int(math.Ceil(float64(d.PowerDemand+40) / 320.0))
+					}
+					if d.FusionCount < neededFusion {
+						d.FusionNeed = neededFusion - d.FusionCount
+					}
+				} else if hasElectricity {
+					neededPlants := 1
+					if d.PowerDemand > 0 {
+						neededPlants = int(math.Ceil(float64(d.PowerDemand+25) / 95.0))
+					}
+					if d.PowerPlantCount < neededPlants {
+						d.PowerNeed = neededPlants - d.PowerPlantCount
+					}
+				}
+
+				if hasOil && e.world.CountOilTiles(id) > 0 {
+					targetRigs := 1 + d.Population/85
+					if targetRigs > 4 {
+						targetRigs = 4
+					}
+					if d.OilRigCount < targetRigs {
+						d.OilRigNeed = targetRigs - d.OilRigCount
+					}
+				}
+				if hasCombustion {
+					targetGas := 1 + d.Population/75
+					if targetGas > 5 {
+						targetGas = 5
+					}
+					if d.GasStationCount < targetGas {
+						d.GasStationNeed = targetGas - d.GasStationCount
+					}
+				}
+				if hasSkyscrapers && d.Population >= 34 {
+					target := 1 + d.Population/85
+					if d.OfficeCount < target {
+						d.OfficeNeed = target - d.OfficeCount
+					}
+				}
+
+				// Industrial & Modern Entertainment Landmarks
+				if hasElectricity && d.Population >= 38 {
+					target := 1 + d.Population/120
+					if target > 2 {
+						target = 2
+					}
+					if d.TheaterCount < target {
+						d.TheaterNeed = target - d.TheaterCount
+					}
+				}
+				if hasMassCulture && d.Population >= 50 {
+					target := 1 + d.Population/140
+					if target > 2 {
+						target = 2
+					}
+					if d.MallCount < target {
+						d.MallNeed = target - d.MallCount
+					}
+				}
+				if hasMassCulture && d.Population >= 70 && d.StadiumCount == 0 {
+					d.StadiumNeed = 1
+				}
+				if hasAviation && d.Population >= 45 && d.AirportCount == 0 {
+					d.AirportNeed = 1
+				}
+
+				// Future Era Capstone Landmarks
+				if hasArcology && d.Population >= 75 {
+					target := 1 + d.Population/140
+					if target > 3 {
+						target = 3
+					}
+					if d.ArcologyCount < target {
+						d.ArcologyNeed = target - d.ArcologyCount
+					}
+				}
+				if hasOrbital && d.Population >= 85 && d.SpaceportCount == 0 {
+					d.SpaceportNeed = 1
+				}
+
+				if hasCivicLaw && d.Population >= 26 {
+					target := 1 + d.Population/60
+					if d.ParkCount < target {
+						d.ParkNeed = target - d.ParkCount
+					}
+				}
+
+				avgFaith := faithSum[id] / float64(d.Population)
+				if d.Population >= 18 && avgFaith >= 0.44 {
+					target := 1 + d.Population/75
+					if d.ShrineCount < target {
+						d.ShrineNeed = target - d.ShrineCount
+					}
 				}
 			}
 		}
-		if e.era >= EraIndustrial && d.Population >= 40 {
-			target := 1 + d.Population/80
-			if d.OfficeCount < target {
-				d.OfficeNeed = target - d.OfficeCount
-			}
-		}
-		if d.Population >= 32 {
-			target := 1 + d.Population/55
-			if d.ParkCount < target {
-				d.ParkNeed = target - d.ParkCount
-			}
-		}
 
-		avgFaith := faithSum[id] / float64(d.Population)
-		if d.Population >= 18 && avgFaith >= 0.44 {
-			target := 1 + d.Population/75
-			if d.ShrineCount < target {
-				d.ShrineNeed = target - d.ShrineCount
-			}
-		}
-
+		// Step 3: Normalized 0..100 pressure bars.
 		if d.HousingDeficit > 0 {
 			d.HousingPressure = int(math.Round(clamp(float64(d.HousingDeficit)/float64(d.Population)*180+20, 0, 100)))
 		} else if d.HousingCap > 0 {
@@ -381,7 +646,7 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 		}
 		d.HealthPressure = int(math.Round(clamp(healthBase, 0, 100)))
 
-		safetyBase := crimeRate * 4.5
+		safetyBase := islandCrime * 4.5
 		if d.PoliceNeed > 0 {
 			safetyBase += 18.0
 		}
@@ -395,24 +660,31 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 
 		avgEdu := eduSum[id] / float64(d.Population)
 		eduBase := (100.0-avgEdu)*0.7 + float64(childCount[id])/float64(d.Population)*40.0
-		if d.SchoolCount > 0 {
+		if d.SchoolCount+d.UniversityCount > 0 {
 			eduBase *= 0.65
 		}
 		d.EducationPressure = int(math.Round(clamp(eduBase, 0, 100)))
 
-		if e.era >= EraIndustrial && d.PowerDemand > 0 {
+		if hasElectricity && d.PowerDemand > 0 {
 			d.PowerPressure = int(math.Round(clamp((1.0-d.PowerRatio)*100.0, 0, 100)))
-			if d.PowerDemand > 0 && d.PowerSupply < d.PowerDemand+12 && d.PowerPressure < 30 {
+			if d.PowerSupply < d.PowerDemand+15 && d.PowerPressure < 30 {
 				d.PowerPressure = 30
 			}
 		}
 
-		if e.era >= EraIndustrial {
+		if hasCombustion && d.Population >= 14 {
 			if d.GasStationCount == 0 || d.OilRigCount == 0 {
 				d.FuelPressure = 95
 			} else {
-				d.FuelPressure = int(math.Round(clamp((100.0 - fuel), 0, 100)))
+				d.FuelPressure = int(math.Round(clamp(100.0-fuel, 0, 100)))
 			}
+		}
+
+		// Leisure & Culture pressure rises as towns grow without Parks, Taverns, Theaters, Malls, or Stadiums.
+		if d.Population >= 18 {
+			leisureCap := float64(d.ParkCount*22 + d.TavernCount*28 + d.TheaterCount*45 + d.MallCount*65 + d.StadiumCount*110)
+			ratio := leisureCap / float64(d.Population)
+			d.LeisurePressure = int(math.Round(clamp((1.0-ratio)*100.0, 0, 100)))
 		}
 
 		result[id] = *d

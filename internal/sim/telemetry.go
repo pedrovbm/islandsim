@@ -38,14 +38,107 @@ type ProfessionCount struct {
 	Count int    `json:"count"`
 }
 
+type CitizenChoiceSummary struct {
+	VoyagePlans      int    `json:"voyagePlans"`
+	VoyageDepartures int    `json:"voyageDepartures"`
+	VoyageReturns    int    `json:"voyageReturns"`
+	SettlersMoved    int    `json:"settlersMoved"`
+	FeudDeaths       int    `json:"feudDeaths"`
+	FriendshipTies   int    `json:"friendshipTies"`
+	RivalryTies      int    `json:"rivalryTies"`
+	LearningEpisodes uint64 `json:"learningEpisodes"`
+}
+
+func (e *Engine) citizenChoicesLocked() CitizenChoiceSummary {
+	out := CitizenChoiceSummary{VoyagePlans: e.voyagesPlanned, VoyageDepartures: e.voyagesDeparted, VoyageReturns: e.voyagesReturned, SettlersMoved: e.settlersMoved, FeudDeaths: e.rivalryDeaths}
+	for _, citizen := range e.citizens {
+		if citizen.Mind == nil {
+			continue
+		}
+		out.LearningEpisodes += uint64(citizen.Mind.Experiences)
+		for id, tie := range citizen.Mind.Relationships {
+			if e.citizenByID[id] == nil {
+				continue
+			}
+			if tie.Affinity >= 20 {
+				out.FriendshipTies++
+			}
+			if tie.Affinity <= -20 {
+				out.RivalryTies++
+			}
+		}
+	}
+	return out
+}
+
+type WildlifeCount struct {
+	Species            string `json:"species"`
+	Class              string `json:"class"`
+	Diet               string `json:"diet"`
+	Wild               int    `json:"wild"`
+	Companions         int    `json:"companions"`
+	Feral              int    `json:"feral"`
+	Female             int    `json:"female"`
+	Male               int    `json:"male"`
+	Expecting          int    `json:"expecting"`
+	Juveniles          int    `json:"juveniles"`
+	DomesticGeneration int    `json:"domesticGeneration"`
+}
+
+func (e *Engine) wildlifeCountsLocked() []WildlifeCount {
+	counts := make([]WildlifeCount, len(animalKinds))
+	index := make(map[string]int, len(animalKinds))
+	for i, kind := range animalKinds {
+		counts[i] = WildlifeCount{Species: kind.key, Class: kind.class, Diet: kind.diet}
+		index[kind.key] = i
+	}
+	for _, a := range e.animals {
+		i, known := index[a.Species]
+		if !known || a.Brain.Health <= 0 {
+			continue
+		}
+		row := &counts[i]
+		if a.OwnerID > 0 {
+			row.Companions++
+		} else if a.DomesticGeneration > 0 {
+			row.Feral++
+		} else {
+			row.Wild++
+		}
+		if a.Sex == "female" {
+			row.Female++
+		} else if a.Sex == "male" {
+			row.Male++
+		}
+		if a.AgeDays < animalKinds[i].maturity {
+			row.Juveniles++
+		}
+		if a.Pregnancy != nil {
+			row.Expecting++
+		}
+		row.DomesticGeneration = max(row.DomesticGeneration, a.DomesticGeneration)
+	}
+	return counts
+}
+
 type AnalyticsPayload struct {
-	Year        int               `json:"year"`
-	Day         int               `json:"day"`
-	Stats       PopStats          `json:"stats"`
-	Professions []ProfessionCount `json:"professions"`
-	Demands     []IslandDemand    `json:"demands"`
-	History     []HistorySample   `json:"history"`
-	Chronicle   []ChronicleEntry  `json:"chronicle"`
+	Wildlife       []WildlifeCount      `json:"wildlife"`
+	CitizenChoices CitizenChoiceSummary `json:"citizenChoices"`
+	Year           int                  `json:"year"`
+	Day            int                  `json:"day"`
+	Stats          PopStats             `json:"stats"`
+	Professions    []ProfessionCount    `json:"professions"`
+	Demands        []IslandDemand       `json:"demands"`
+	Techs          []TechStatus         `json:"techs"`
+	TechBottleneck string               `json:"techBottleneck"`
+	Religions      []ReligionSummary    `json:"religions"`
+	SecularCount   int                  `json:"secularCount"`
+	Genome         GenomeSummary        `json:"genome"`
+	Polities       []PolitySummary      `json:"polities"`
+	Diplomacy      DiplomacySummary     `json:"diplomacy"`
+	Transit        TransitSummary       `json:"transit"`
+	History        []HistorySample      `json:"history"`
+	Chronicle      []ChronicleEntry     `json:"chronicle"`
 }
 
 func (e *Engine) addChronicleLocked(category, text string) {
@@ -99,15 +192,22 @@ func (e *Engine) computePopStatsLocked() PopStats {
 	faithSum := 0.0
 	happySum := 0.0
 	eduSum := 0.0
+	leisureSum := 0.0
 	criminals := 0
 	boats := 0
 	homeless := 0
 	sick := 0
+	indoors := 0
+	maxGen := 1
 
 	for _, c := range e.citizens {
 		faithSum += c.Traits.Faith
 		happySum += c.Happiness
 		eduSum += c.Education
+		leisureSum += c.Leisure
+		if c.Generation > maxGen {
+			maxGen = c.Generation
+		}
 		if c.Profession == ProfCriminal {
 			criminals++
 		}
@@ -119,6 +219,9 @@ func (e *Engine) computePopStatsLocked() PopStats {
 		}
 		if c.SickDays > 0 {
 			sick++
+		}
+		if c.Indoors {
+			indoors++
 		}
 	}
 
@@ -150,45 +253,60 @@ func (e *Engine) computePopStatsLocked() PopStats {
 	faithPct := 0
 	happyPct := 0
 	eduPct := 0
+	avgLeisure := 0
 	if len(e.citizens) > 0 {
 		n := float64(len(e.citizens))
 		faithPct = int(math.Round((faithSum / n) * 100))
 		happyPct = int(math.Round(happySum / n))
 		eduPct = int(math.Round(eduSum / n))
+		avgLeisure = int(math.Round(leisureSum / n))
 	}
 
 	return PopStats{
-		Population:   len(e.citizens),
-		Buildings:    len(e.buildings),
-		Roads:        len(e.roads),
-		Vehicles:     len(e.vehicles),
-		HousingCap:   housingCap,
-		Homeless:     homeless,
-		Sick:         sick,
-		ActiveFires:  activeFires,
-		PowerSupply:  powerSupply,
-		PowerDemand:  powerDemand,
-		Blackout:     blackout,
-		CrudeStock:   crudeStock,
-		FuelStock:    fuelStock,
-		FuelShortage: fuelShortage,
-		EducationPct: eduPct,
-		Births:       e.totalBirths,
-		Deaths:       e.totalDeaths,
-		BirthsYear:   e.computeAnnualBirthsLocked(),
-		DeathsYear:   e.computeAnnualDeathsLocked(),
-		AvgLifespan:  e.computeAvgLifespanLocked(),
-		Knowledge:    int(math.Floor(e.knowledge)),
-		Era:          e.era,
-		EraName:      eraName(e.era),
-		GDP:          e.computeAnnualGDPLocked(),
-		Gini:         e.computeGiniLocked(),
-		CrimeRate:    e.computeCrimeRateLocked(),
-		FaithPct:     faithPct,
-		Happiness:    happyPct,
-		Criminals:    criminals,
-		Boats:        boats,
-		Colonies:     len(e.discoveredIslands),
+		Population:      len(e.citizens),
+		PopulationLimit: e.populationLimit,
+		Buildings:       len(e.buildings),
+		Roads:           len(e.roads),
+		Vehicles:        len(e.vehicles),
+		Ships:           len(e.ships),
+		Aircraft:        len(e.aircraft),
+		ShipTier:        e.currentOceanShipTierLocked(),
+		Indoors:         indoors,
+		AvgLeisure:      avgLeisure,
+		HousingCap:      housingCap,
+		Homeless:        homeless,
+		Sick:            sick,
+		ActiveFires:     activeFires,
+		PowerSupply:     powerSupply,
+		PowerDemand:     powerDemand,
+		Blackout:        blackout,
+		CrudeStock:      crudeStock,
+		FuelStock:       fuelStock,
+		FuelShortage:    fuelShortage,
+		EducationPct:    eduPct,
+		Births:          e.totalBirths,
+		Deaths:          e.totalDeaths,
+		BirthsYear:      e.computeAnnualBirthsLocked(),
+		DeathsYear:      e.computeAnnualDeathsLocked(),
+		AvgLifespan:     e.computeAvgLifespanLocked(),
+		Knowledge:       int(math.Floor(e.knowledge)),
+		TechCount:       len(e.techUnlocked),
+		TechTotal:       len(techCatalog),
+		ReligionCount:   e.livingReligionCountLocked(),
+		PolityCount:     e.livingPolityCountLocked(),
+		ActiveWars:      e.activeWarCountLocked(),
+		Alliances:       e.allianceCountLocked(),
+		MaxGen:          maxGen,
+		Era:             e.era,
+		EraName:         eraName(e.era),
+		GDP:             e.computeAnnualGDPLocked(),
+		Gini:            e.computeGiniLocked(),
+		CrimeRate:       e.computeCrimeRateLocked(),
+		FaithPct:        faithPct,
+		Happiness:       happyPct,
+		Criminals:       criminals,
+		Boats:           boats,
+		Colonies:        len(e.discoveredIslands),
 	}
 }
 
@@ -208,6 +326,7 @@ func (e *Engine) recordHistorySampleLocked() {
 	if len(e.history) > MaxHistorySamples {
 		e.history = e.history[len(e.history)-MaxHistorySamples:]
 	}
+	e.recordGenomeSampleLocked()
 }
 
 func (e *Engine) checkMilestonesLocked() {
@@ -238,7 +357,7 @@ func (e *Engine) checkMilestonesLocked() {
 	crime := e.computeCrimeRateLocked()
 	if crime >= 18.0 && e.year-e.milestones["crime_wave"] >= 15 {
 		e.milestones["crime_wave"] = e.year
-		e.addChronicleLocked("society", fmt.Sprintf("Crime wave grips the islands (%.1f thefts / 100 pop).", crime))
+		e.addChronicleLocked("society", fmt.Sprintf("Crime wave grips the islands (%.1f incidents / 100 pop).", crime))
 	}
 
 	gini := e.computeGiniLocked()
@@ -309,13 +428,25 @@ func (e *Engine) Analytics() AnalyticsPayload {
 	chron := make([]ChronicleEntry, len(e.chronicle))
 	copy(chron, e.chronicle)
 
+	rels, secular := e.religionSummariesLocked()
+
 	return AnalyticsPayload{
-		Year:        e.year,
-		Day:         e.day,
-		Stats:       e.computePopStatsLocked(),
-		Professions: profs,
-		Demands:     e.sortedIslandDemandsLocked(),
-		History:     hist,
-		Chronicle:   chron,
+		Wildlife:       e.wildlifeCountsLocked(),
+		CitizenChoices: e.citizenChoicesLocked(),
+		Year:           e.year,
+		Day:            e.day,
+		Stats:          e.computePopStatsLocked(),
+		Professions:    profs,
+		Demands:        e.sortedIslandDemandsLocked(),
+		Techs:          e.techStatusesLocked(),
+		TechBottleneck: e.techBottleneckLocked(),
+		Religions:      rels,
+		SecularCount:   secular,
+		Genome:         e.genomeSummaryLocked(),
+		Polities:       e.politySummariesLocked(),
+		Diplomacy:      e.diplomacySummaryLocked(),
+		Transit:        e.transitSummaryLocked(),
+		History:        hist,
+		Chronicle:      chron,
 	}
 }

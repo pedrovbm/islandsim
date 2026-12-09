@@ -1,0 +1,168 @@
+import { WATER_LEVEL } from "/js/terrain.js";
+
+const animals = {
+  deer: { color: 0x9d6741, size: 1, horn: 0xb7a387, hornHeight: 0.13, maturity: 440 },
+  goat: { color: 0xdfd6c6, size: 0.77, horn: 0x50473e, hornHeight: 0.07, maturity: 330 },
+  boar: { color: 0x614c44, size: 0.88, maturity: 400 },
+  rabbit: { color: 0xab8060, size: 0.45, maturity: 125 },
+  wolf: { color: 0x78818b, size: 0.96, canine: true, maturity: 560 },
+  dog: { color: 0xb7824e, size: 0.82, canine: true, maturity: 440 },
+  fox: { color: 0xd46e40, size: 0.66, canine: true, maturity: 310 },
+  pheasant: { color: 0xc08349, accent: 0x415d48, size: 0.68, bird: true, maturity: 190 },
+  hawk: { color: 0xb9a586, accent: 0x6d5150, size: 0.91, bird: true, maturity: 520 },
+  lizard: { color: 0x718b4f, size: 0.55, reptile: true, maturity: 230 },
+  tortoise: { color: 0x9b8850, size: 0.79, reptile: true, maturity: 1350 },
+  herring: { color: 0x8ed7e2, accent: 0x528caa, size: 0.52, fish: true, maturity: 240 },
+  cod: { color: 0xaeae88, accent: 0x676e56, size: 0.86, fish: true, maturity: 525 },
+};
+
+export function createWildlifeRenderer(THREE, scene, terrain) {
+  const group = new THREE.Group();
+  group.name = "islandsim-wildlife";
+  scene.add(group);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const body = new THREE.IcosahedronGeometry(0.5, 1);
+  const batches = new Map();
+  const templates = new Map();
+  const root = new THREE.Object3D();
+  const part = new THREE.Object3D();
+  const matrix = new THREE.Matrix4();
+  const headings = new Map();
+  let previous = new Map();
+  let current = [];
+
+  function template(key) {
+    const species = animals[key];
+    const { color, accent } = species;
+    const parts = [];
+    function add(geometry, tint, x, y, z, sx, sy, sz, ry = 0) {
+      const key = `${geometry.id}:${tint}:${Boolean(species.fish)}`;
+      if (!batches.has(key)) {
+        const material = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.9, flatShading: true });
+        batches.set(key, { geometry, material, fish: species.fish, count: 0 });
+      }
+      part.position.set(x, y, z);
+      part.scale.set(sx, sy, sz);
+      part.rotation.set(0, ry, 0);
+      part.updateMatrix();
+      parts.push({ batch: batches.get(key), matrix: part.matrix.clone() });
+    }
+
+    if (species.fish) {
+      add(body, color, 0, 0, 0, 0.20, 0.19, 0.55);
+      add(body, accent, 0, 0, -0.27, 0.085, 0.24, 0.13);
+      add(body, accent, 0, 0.11, -0.05, 0.055, 0.19, 0.13);
+    } else if (species.bird) {
+      add(body, color, 0, 0.18, 0, 0.16, 0.20, 0.37);
+      add(body, accent, 0, 0.28, 0.16, 0.13, 0.13, 0.15);
+      add(body, 0xe8bb64, 0, 0.26, 0.24, 0.055, 0.05, 0.12);
+      add(body, accent, 0, 0.17, -0.21, 0.085, 0.06, 0.24);
+      for (const side of [-1, 1]) {
+        add(body, color, side * 0.18, 0.20, -0.03, 0.27, 0.055, 0.20, side * 0.24);
+      }
+    } else if (species.reptile) {
+      const tortoise = key === "tortoise";
+      add(body, color, 0, 0.12, 0, tortoise ? 0.28 : 0.17, tortoise ? 0.19 : 0.11, 0.33);
+      add(body, 0x74845a, 0, 0.092, 0.20, 0.10, 0.10, 0.14);
+      add(body, color, 0, 0.055, -0.20, 0.07, 0.07, tortoise ? 0.09 : 0.32);
+      for (const side of [-1, 1]) {
+        for (const end of [-1, 1]) {
+          add(body, 0x687553, side * 0.12, 0.05, end * 0.09, 0.13, 0.08, 0.08);
+        }
+      }
+    } else {
+      const height = key === "boar" ? 0.19 : species.canine ? 0.22 : 0.26;
+      add(body, color, 0, height, 0, 0.21, 0.20, 0.43);
+      add(body, color, 0, height + (key === "boar" ? 0 : 0.11), 0.22, 0.15, 0.16, 0.18);
+      for (const side of [-1, 1]) {
+        for (const end of [-1, 1]) {
+          add(box, color, side * 0.067, height / 2, end * 0.13, 0.045, height, 0.045);
+        }
+        if (species.horn) {
+          add(box, species.horn, side * 0.05, height + 0.22, 0.21, 0.023, species.hornHeight, 0.025);
+        }
+        if (species.canine || key === "rabbit") {
+          add(body, color, side * 0.048, height + 0.19, 0.21, 0.057, key === "rabbit" ? 0.22 : 0.11, 0.055);
+        }
+      }
+      if (species.canine) {
+        add(body, 0x5a5148, 0, 0.26, 0.32, 0.095, 0.075, 0.16);
+        add(body, color, 0, 0.24, -0.26, 0.06, 0.08, 0.25);
+      }
+    }
+    return parts;
+  }
+
+  function updateCapacity(batch, count) {
+    if (batch.mesh && batch.mesh.instanceMatrix.count >= count) return;
+    if (batch.mesh) {
+      group.remove(batch.mesh);
+      batch.mesh.dispose();
+    }
+    const capacity = Math.max(32, 2 ** Math.ceil(Math.log2(count)));
+    const mesh = new THREE.InstancedMesh(batch.geometry, batch.material, capacity);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.castShadow = !batch.fish;
+    batch.mesh = mesh;
+    group.add(mesh);
+  }
+
+  return {
+    onTick(next) {
+      previous = new Map(current.map(a => [a.id, a]));
+      current = next.filter(a => Object.hasOwn(animals, a.species));
+      const active = new Set(current.map(a => a.id));
+      for (const id of headings.keys()) {
+        if (!active.has(id)) headings.delete(id);
+      }
+      for (const batch of batches.values()) batch.count = 0;
+      for (const a of current) {
+        if (!templates.has(a.species)) templates.set(a.species, template(a.species));
+        for (const { batch } of templates.get(a.species)) batch.count++;
+      }
+      for (const batch of batches.values()) {
+        if (batch.count > 0) updateCapacity(batch, batch.count);
+        if (batch.mesh) batch.mesh.count = batch.count;
+      }
+    },
+    update(interp) {
+      for (const batch of batches.values()) batch.cursor = 0;
+      for (const animal of current) {
+        const species = animals[animal.species];
+        const growth = animal.ageDays === undefined ? 1 : Math.min(1, 0.52 + 0.48 * animal.ageDays / species.maturity);
+        const prev = previous.get(animal.id) || animal;
+        const dx = animal.x - prev.x;
+        const dy = animal.y - prev.y;
+        const x = prev.x + dx * interp;
+        const y = prev.y + dy * interp;
+        if (dx || dy) headings.set(animal.id, Math.atan2(dx, dy));
+        const hover = species.bird && (dx || dy) ? 0.2 + 0.55 * Math.sin(Math.PI * interp) : 0;
+        const land = terrain.heightAt(x, y);
+        let height = species.fish ? WATER_LEVEL + 0.024 : land + hover;
+        if (species.bird && animal.behavior === "Flying to another habitat") {
+          height = Math.max(land, WATER_LEVEL) + 0.9;
+        }
+        root.scale.setScalar(species.size * growth);
+        root.position.set(terrain.tileToWorldX(x), height, terrain.tileToWorldZ(y));
+        root.rotation.y = headings.get(animal.id) || 0;
+        root.updateMatrix();
+        for (const { batch, matrix: local } of templates.get(animal.species)) {
+          matrix.multiplyMatrices(root.matrix, local);
+          batch.mesh.setMatrixAt(batch.cursor++, matrix);
+        }
+      }
+      for (const { mesh, count } of batches.values()) {
+        if (count) mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    clear() {
+      for (const { mesh } of batches.values()) {
+        if (mesh) mesh.count = 0;
+      }
+      headings.clear();
+      previous.clear();
+      current = [];
+    },
+  };
+}

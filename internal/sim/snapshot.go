@@ -32,15 +32,49 @@ type WorldSnapshot struct {
 	Speed  int          `json:"speed"`
 	DayAcc float64      `json:"dayAcc"`
 
-	NextCitizenID  int            `json:"nextCitizenId"`
-	NextBuildingID int            `json:"nextBuildingId"`
-	Citizens       []*Citizen     `json:"citizens"`
-	NamesByID      map[int]string `json:"namesById"`
-	Buildings      []*Building    `json:"buildings"`
-	Roads          []*Road        `json:"roads"`
+	NextCitizenID    int            `json:"nextCitizenId"`
+	NextBuildingID   int            `json:"nextBuildingId"`
+	NextExpeditionID int            `json:"nextExpeditionId,omitempty"`
+	VoyagesPlanned   int            `json:"voyagesPlanned,omitempty"`
+	VoyagesDeparted  int            `json:"voyagesDeparted,omitempty"`
+	VoyagesReturned  int            `json:"voyagesReturned,omitempty"`
+	SettlersMoved    int            `json:"settlersMoved,omitempty"`
+	RivalryDeaths    int            `json:"rivalryDeaths,omitempty"`
+	Citizens         []*Citizen     `json:"citizens"`
+	NamesByID        map[int]string `json:"namesById"`
+	Buildings        []*Building    `json:"buildings"`
+	Roads            []*Road        `json:"roads"`
 
-	CrudeByIsland map[int]float64 `json:"crudeByIsland"`
-	FuelByIsland  map[int]float64 `json:"fuelByIsland"`
+	CrudeByIsland     map[int]float64           `json:"crudeByIsland"`
+	FuelByIsland      map[int]float64           `json:"fuelByIsland"`
+	WoodByIsland      map[int]float64           `json:"woodByIsland"`
+	StoneByIsland     map[int]float64           `json:"stoneByIsland"`
+	CrimeByIsland     map[int]float64           `json:"crimeByIsland"`
+	WasteByIsland     map[int]float64           `json:"wasteByIsland,omitempty"`
+	PendingBurials    map[int]int               `json:"pendingBurials,omitempty"`
+	Animals           []*Animal                 `json:"animals"`
+	WildGrass         map[int]grassUse          `json:"wildGrass,omitempty"`
+	WildlifeIncidents map[int]WildlifeIncidents `json:"wildlifeIncidents,omitempty"`
+	WildCarrion       map[int]WildlifeCarrion   `json:"wildCarrion,omitempty"`
+	NextAnimalID      int                       `json:"nextAnimalId,omitempty"`
+	IslandAnchors     map[int][2]int            `json:"islandAnchors"`
+
+	TechUnlocked     map[string]TechRecord      `json:"techUnlocked"`
+	TechProgress     map[string]float64         `json:"techProgress"`
+	ResearchEvidence map[int]map[string]float64 `json:"researchEvidence,omitempty"`
+	LastStudyTick    map[string]uint64          `json:"lastStudyTick,omitempty"`
+	Religions        []*Religion                `json:"religions"`
+	NextReligionID   int                        `json:"nextReligionId"`
+	FounderGenome    PolicyGenome               `json:"founderGenome"`
+	GenomeHistory    []GenomeSample             `json:"genomeHistory"`
+	Polities         []*Polity                  `json:"polities"`
+	IslandPolity     map[int]int                `json:"islandPolity"`
+	NextPolityID     int                        `json:"nextPolityId"`
+	Relations        []*DiplomaticRelation      `json:"relations"`
+	Wars             []*WarRecord               `json:"wars"`
+	NextWarID        int                        `json:"nextWarId"`
+	TotalWarDead     int                        `json:"totalWarDead"`
+	AtomicStrikes    int                        `json:"atomicStrikes"`
 
 	TotalBirths int     `json:"totalBirths"`
 	TotalDeaths int     `json:"totalDeaths"`
@@ -78,7 +112,7 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 	}
 
 	snap := WorldSnapshot{
-		Version:           3,
+		Version:           13,
 		SavedAt:           time.Now().UTC(),
 		World:             e.world,
 		Tick:              e.tick,
@@ -88,12 +122,45 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 		DayAcc:            e.dayAcc,
 		NextCitizenID:     e.nextCitizenID,
 		NextBuildingID:    e.nextBuildingID,
+		NextExpeditionID:  e.nextExpeditionID,
+		VoyagesPlanned:    e.voyagesPlanned,
+		VoyagesDeparted:   e.voyagesDeparted,
+		VoyagesReturned:   e.voyagesReturned,
+		SettlersMoved:     e.settlersMoved,
+		RivalryDeaths:     e.rivalryDeaths,
 		Citizens:          e.citizens,
 		NamesByID:         e.namesByID,
 		Buildings:         e.buildings,
 		Roads:             e.roads,
 		CrudeByIsland:     e.crudeByIsland,
 		FuelByIsland:      e.fuelByIsland,
+		WoodByIsland:      e.woodByIsland,
+		StoneByIsland:     e.stoneByIsland,
+		CrimeByIsland:     e.crimeByIsland,
+		WasteByIsland:     e.wasteByIsland,
+		PendingBurials:    e.pendingBurials,
+		Animals:           e.animals,
+		WildGrass:         e.wildGrass,
+		WildlifeIncidents: e.wildlifeIncidents,
+		WildCarrion:       e.wildCarrion,
+		NextAnimalID:      e.nextAnimalID,
+		IslandAnchors:     e.islandAnchors,
+		TechUnlocked:      e.techUnlocked,
+		TechProgress:      e.techProgress,
+		ResearchEvidence:  e.researchEvidence,
+		LastStudyTick:     e.lastStudyTick,
+		Religions:         e.religions,
+		NextReligionID:    e.nextReligionID,
+		FounderGenome:     e.founderGenome,
+		GenomeHistory:     e.genomeHistory,
+		Polities:          e.polities,
+		IslandPolity:      e.islandPolity,
+		NextPolityID:      e.nextPolityID,
+		Relations:         e.relations,
+		Wars:              e.wars,
+		NextWarID:         e.nextWarID,
+		TotalWarDead:      e.totalWarDead,
+		AtomicStrikes:     e.atomicStrikes,
 		TotalBirths:       e.totalBirths,
 		TotalDeaths:       e.totalDeaths,
 		Knowledge:         e.knowledge,
@@ -157,29 +224,88 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	defer e.mu.Unlock()
 
 	e.world = snap.World
+	e.shoreline = nil
 	e.tick = snap.Tick
 	e.year = snap.Year
 	e.day = snap.Day
 	e.speed = snap.Speed
 	e.dayAcc = snap.DayAcc
+	e.wasteByIsland = snap.WasteByIsland
+	if e.wasteByIsland == nil {
+		e.wasteByIsland = make(map[int]float64)
+	}
+	e.pendingBurials = snap.PendingBurials
+	if e.pendingBurials == nil {
+		e.pendingBurials = make(map[int]int)
+	}
+	e.animals, e.nextAnimalID = snap.Animals, max(1, snap.NextAnimalID)
+	e.wildGrass = snap.WildGrass
+	e.wildlifeIncidents = snap.WildlifeIncidents
+	e.wildCarrion = snap.WildCarrion
+	if e.wildGrass == nil {
+		e.wildGrass = make(map[int]grassUse)
+	}
+	for _, animal := range e.animals {
+		e.nextAnimalID = max(e.nextAnimalID, animal.ID+1)
+		if animal.Brain.Random == 0 {
+			// Give existing wildlife a sex and a brain without introducing new founders.
+			e.initAnimalBrainLocked(animal)
+			animal.AgeDays = kindForAnimal(animal.Species).maturity
+			animal.Generation = 1
+			if animal.OwnerID > 0 {
+				animal.DomesticGeneration = 1
+			}
+		}
+	}
 	e.rng = rand.New(rand.NewSource(e.world.Seed + 1337 + int64(e.tick)))
 
 	e.nextCitizenID = snap.NextCitizenID
 	e.nextBuildingID = snap.NextBuildingID
+	e.nextExpeditionID = max(1, snap.NextExpeditionID)
+	e.voyagesPlanned, e.settlersMoved, e.rivalryDeaths = snap.VoyagesPlanned, snap.SettlersMoved, snap.RivalryDeaths
+	e.voyagesDeparted, e.voyagesReturned = snap.VoyagesDeparted, snap.VoyagesReturned
 	e.citizens = snap.Citizens
 	e.buildings = snap.Buildings
 
 	e.citizenByID = make(map[int]*Citizen, len(e.citizens))
 	for _, c := range e.citizens {
+		e.nextCitizenID = max(e.nextCitizenID, c.ID+1)
+	}
+	for _, c := range e.citizens {
+		// Legacy saves could assign the same ID to births within one day.
+		if e.citizenByID[c.ID] != nil {
+			c.ID = e.nextCitizenID
+			e.nextCitizenID++
+		}
+		e.nextExpeditionID = max(e.nextExpeditionID, c.ExpeditionID+1)
+		if c.Mind == nil || c.Mind.Random == 0 {
+			c.Mind = newCitizenMind(e.world.Seed, c.ID)
+			if !c.OnBoat && c.ExpeditionID > 0 {
+				c.ExpeditionID, c.HasTarget = 0, false
+				c.ClearGoal()
+			}
+		}
+		if c.Generation <= 0 {
+			c.Generation = 1
+		}
+		if c.Genome.isZero() {
+			c.Genome = deriveGenomeFromTraits(c.Traits)
+		}
+		if snap.Version < 9 && c.Leisure == 0 {
+			c.Leisure = 75
+		}
+		c.Indoors = false
+		c.IndoorBuildingID = 0
+		c.IndoorPlace = ""
 		e.citizenByID[c.ID] = c
 	}
 
 	e.namesByID = snap.NamesByID
 	if e.namesByID == nil {
 		e.namesByID = make(map[int]string, len(e.citizens))
-		for _, c := range e.citizens {
-			e.namesByID[c.ID] = c.FullName()
-		}
+	}
+	for _, c := range e.citizens {
+		e.namesByID[c.ID] = c.FullName()
 	}
 
 	e.buildingByID = make(map[int]*Building, len(e.buildings))
@@ -191,8 +317,10 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	}
 	for _, c := range e.citizens {
 		if c.HomeID > 0 {
-			if b := e.buildingByID[c.HomeID]; b != nil {
+			if b := e.buildingByID[c.HomeID]; b != nil && isResidentialKind(b.Kind) && b.IslandID == c.IslandID {
 				b.Occupants = append(b.Occupants, c.ID)
+			} else {
+				c.HomeID = 0
 			}
 		}
 	}
@@ -207,6 +335,7 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	}
 	e.vehicles = nil
 	e.nextVehicleID = 1
+	e.initTransitLocked()
 
 	e.crudeByIsland = snap.CrudeByIsland
 	if e.crudeByIsland == nil {
@@ -216,6 +345,18 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	if e.fuelByIsland == nil {
 		e.fuelByIsland = make(map[int]float64)
 	}
+	e.woodByIsland = snap.WoodByIsland
+	if e.woodByIsland == nil {
+		e.woodByIsland = make(map[int]float64)
+	}
+	e.stoneByIsland = snap.StoneByIsland
+	if e.stoneByIsland == nil {
+		e.stoneByIsland = make(map[int]float64)
+	}
+	e.crimeByIsland = snap.CrimeByIsland
+	if e.crimeByIsland == nil {
+		e.crimeByIsland = make(map[int]float64)
+	}
 
 	e.totalBirths = snap.TotalBirths
 	e.totalDeaths = snap.TotalDeaths
@@ -223,6 +364,55 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	e.era = snap.Era
 	e.spawnX = snap.SpawnX
 	e.spawnY = snap.SpawnY
+
+	e.techUnlocked = snap.TechUnlocked
+	e.techProgress = snap.TechProgress
+	e.lastStudyTick = snap.LastStudyTick
+	if e.lastStudyTick == nil {
+		e.lastStudyTick = make(map[string]uint64)
+	}
+	e.researchEvidence = snap.ResearchEvidence
+	if e.researchEvidence == nil {
+		e.researchEvidence = make(map[int]map[string]float64)
+	}
+	e.dailyResearchEffort = make(map[string]float64)
+	e.dailyResearchFactor = 0
+	if snap.Version < 6 && len(e.techUnlocked) == 0 {
+		if e.era == 2 {
+			e.era = EraIndustrial
+		} else if e.era == 3 {
+			e.era = EraModern
+		}
+	}
+	e.hydrateLegacyTechsLocked()
+
+	e.religions = snap.Religions
+	e.nextReligionID = snap.NextReligionID
+	e.hydrateReligionsLocked()
+
+	e.founderGenome = snap.FounderGenome
+	e.genomeHistory = snap.GenomeHistory
+	if e.founderGenome.isZero() && len(e.citizens) > 0 {
+		e.captureFounderGenomeLocked()
+	}
+
+	e.polities = snap.Polities
+	e.islandPolity = snap.IslandPolity
+	e.nextPolityID = snap.NextPolityID
+
+	e.relations = snap.Relations
+	e.wars = snap.Wars
+	e.nextWarID = snap.NextWarID
+	e.totalWarDead = snap.TotalWarDead
+	e.atomicStrikes = snap.AtomicStrikes
+
+	e.islandAnchors = snap.IslandAnchors
+	if e.islandAnchors == nil {
+		e.islandAnchors = make(map[int][2]int)
+	}
+	if _, ok := e.islandAnchors[1]; !ok {
+		e.islandAnchors[1] = [2]int{e.spawnX, e.spawnY}
+	}
 
 	e.gdpWindow = snap.GDPWindow
 	e.crimeWindow = snap.CrimeWindow
@@ -242,6 +432,12 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	if e.discoveredIslands == nil {
 		e.discoveredIslands = map[int]bool{1: true}
 	}
+	for isl := range e.discoveredIslands {
+		e.world.RevealIsland(isl)
+	}
+	e.hydratePolitiesLocked()
+	e.hydrateDiplomacyLocked()
+
 	e.recentEvents = snap.RecentEvents
 	e.pendingRevealed = nil
 
@@ -254,8 +450,11 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 		}
 	}
 
-	if len(e.roads) == 0 {
+	if len(e.roads) == 0 && len(e.buildings) > 0 {
 		e.rebuildRoadsForExistingBuildingsLocked()
+	} else {
+		e.upgradeRoadsLocked()
+		e.pruneOrphanRoadsLocked()
 	}
 	e.roadsDirty = true
 	e.lastSimAt = time.Now().UTC()
@@ -295,7 +494,7 @@ func (e *Engine) CatchUp(elapsed time.Duration) (int, time.Duration) {
 
 	start := time.Now()
 	for i := 0; i < days; i++ {
-		e.stepDayLocked()
+		e.stepAcceleratedDayLocked()
 	}
 	e.pendingRevealed = nil
 	e.lastSimAt = time.Now().UTC()

@@ -14,68 +14,61 @@ import (
 )
 
 const (
-	DefaultWidth   = 160
-	DefaultHeight  = 160
-	DaysPerYear    = 360
-	FounderCount   = 30
-	HutWoodCost    = 18.0
-	CivicWoodCost  = 22.0
-	BoatWoodCost   = 10.0
-	MaxSoftPopHint = 480
+	DefaultWidth    = 160
+	DefaultHeight   = 160
+	DaysPerYear     = 360
+	FounderCount    = 30
+	HutWoodCost     = 18.0
+	CivicWoodCost   = 22.0
+	BoatWoodCost    = 10.0
+	PopulationLimit = 0 // Zero leaves population uncapped.
 )
-
-const (
-	EraTribal = iota
-	EraAgrarian
-	EraIndustrial
-	EraModern
-)
-
-func eraName(era int) string {
-	switch era {
-	case EraTribal:
-		return "Tribal"
-	case EraAgrarian:
-		return "Agrarian"
-	case EraIndustrial:
-		return "Industrial"
-	default:
-		return "Modern"
-	}
-}
 
 type PopStats struct {
-	Population   int     `json:"pop"`
-	Buildings    int     `json:"buildings"`
-	Roads        int     `json:"roads"`
-	Vehicles     int     `json:"vehicles"`
-	HousingCap   int     `json:"housingCap"`
-	Homeless     int     `json:"homeless"`
-	Sick         int     `json:"sick"`
-	ActiveFires  int     `json:"activeFires"`
-	PowerSupply  int     `json:"powerSupply"`
-	PowerDemand  int     `json:"powerDemand"`
-	Blackout     bool    `json:"blackout"`
-	CrudeStock   int     `json:"crudeStock"`
-	FuelStock    int     `json:"fuelStock"`
-	FuelShortage bool    `json:"fuelShortage"`
-	EducationPct int     `json:"educationPct"`
-	Births       int     `json:"births"`
-	Deaths       int     `json:"deaths"`
-	BirthsYear   int     `json:"birthsYear"`
-	DeathsYear   int     `json:"deathsYear"`
-	AvgLifespan  float64 `json:"avgLifespan"`
-	Knowledge    int     `json:"knowledge"`
-	Era          int     `json:"era"`
-	EraName      string  `json:"eraName"`
-	GDP          int     `json:"gdp"`
-	Gini         float64 `json:"gini"`
-	CrimeRate    float64 `json:"crimeRate"`
-	FaithPct     int     `json:"faithPct"`
-	Happiness    int     `json:"happiness"`
-	Criminals    int     `json:"criminals"`
-	Boats        int     `json:"boats"`
-	Colonies     int     `json:"colonies"`
+	Population      int     `json:"pop"`
+	PopulationLimit int     `json:"populationLimit"`
+	Buildings       int     `json:"buildings"`
+	Roads           int     `json:"roads"`
+	Vehicles        int     `json:"vehicles"`
+	Ships           int     `json:"ships"`
+	Aircraft        int     `json:"aircraft"`
+	ShipTier        uint8   `json:"shipTier"`
+	Indoors         int     `json:"indoors"`
+	AvgLeisure      int     `json:"avgLeisure"`
+	HousingCap      int     `json:"housingCap"`
+	Homeless        int     `json:"homeless"`
+	Sick            int     `json:"sick"`
+	ActiveFires     int     `json:"activeFires"`
+	PowerSupply     int     `json:"powerSupply"`
+	PowerDemand     int     `json:"powerDemand"`
+	Blackout        bool    `json:"blackout"`
+	CrudeStock      int     `json:"crudeStock"`
+	FuelStock       int     `json:"fuelStock"`
+	FuelShortage    bool    `json:"fuelShortage"`
+	EducationPct    int     `json:"educationPct"`
+	Births          int     `json:"births"`
+	Deaths          int     `json:"deaths"`
+	BirthsYear      int     `json:"birthsYear"`
+	DeathsYear      int     `json:"deathsYear"`
+	AvgLifespan     float64 `json:"avgLifespan"`
+	Knowledge       int     `json:"knowledge"`
+	TechCount       int     `json:"techCount"`
+	TechTotal       int     `json:"techTotal"`
+	ReligionCount   int     `json:"religionCount"`
+	PolityCount     int     `json:"polityCount"`
+	ActiveWars      int     `json:"activeWars"`
+	Alliances       int     `json:"alliances"`
+	MaxGen          int     `json:"maxGen"`
+	Era             int     `json:"era"`
+	EraName         string  `json:"eraName"`
+	GDP             int     `json:"gdp"`
+	Gini            float64 `json:"gini"`
+	CrimeRate       float64 `json:"crimeRate"`
+	FaithPct        int     `json:"faithPct"`
+	Happiness       int     `json:"happiness"`
+	Criminals       int     `json:"criminals"`
+	Boats           int     `json:"boats"`
+	Colonies        int     `json:"colonies"`
 }
 
 type InitMessage struct {
@@ -85,21 +78,24 @@ type InitMessage struct {
 }
 
 type TickMessage struct {
-	Type      string          `json:"type"`
-	Tick      uint64          `json:"tick"`
-	Year      int             `json:"year"`
-	Day       int             `json:"day"`
-	Season    string          `json:"season"`
-	Speed     int             `json:"speed"`
-	Totals    world.Totals    `json:"totals"`
-	Stats     PopStats        `json:"stats"`
-	Buildings []*Building     `json:"buildings"`
-	Roads     []*Road         `json:"roads,omitempty"`
-	Citizens  []CitizenRender `json:"citizens"`
-	Vehicles  []VehicleRender `json:"vehicles,omitempty"`
-	Revealed  []int           `json:"revealed,omitempty"`
-	Events    []string        `json:"events,omitempty"`
-	Anomalies []AnomalyStatus `json:"anomalies"`
+	Type      string           `json:"type"`
+	Tick      uint64           `json:"tick"`
+	Year      int              `json:"year"`
+	Day       int              `json:"day"`
+	Season    string           `json:"season"`
+	Speed     int              `json:"speed"`
+	Totals    world.Totals     `json:"totals"`
+	Stats     PopStats         `json:"stats"`
+	Buildings []*Building      `json:"buildings"`
+	Roads     []*Road          `json:"roads,omitempty"`
+	Animals   []AnimalRender   `json:"animals"`
+	Citizens  []CitizenRender  `json:"citizens"`
+	Vehicles  []VehicleRender  `json:"vehicles,omitempty"`
+	Ships     []ShipRender     `json:"ships,omitempty"`
+	Aircraft  []AircraftRender `json:"aircraft,omitempty"`
+	Revealed  []int            `json:"revealed,omitempty"`
+	Events    []string         `json:"events,omitempty"`
+	Anomalies []AnomalyStatus  `json:"anomalies"`
 }
 
 type Engine struct {
@@ -115,21 +111,69 @@ type Engine struct {
 	nextCitizenID    int
 	nextBuildingID   int
 	nextExpeditionID int
+	voyagesPlanned   int
+	voyagesDeparted  int
+	voyagesReturned  int
+	settlersMoved    int
+	rivalryDeaths    int
 	citizens         []*Citizen
 	citizenByID      map[int]*Citizen
 	namesByID        map[int]string
+	shoreline        []int
 	buildings        []*Building
 	buildingByID     map[int]*Building
 	buildingByTile   map[int]*Building
 
-	roads         []*Road
-	roadByTile    map[int]*Road
-	roadsDirty    bool
-	vehicles      []*Vehicle
-	nextVehicleID int
+	roads          []*Road
+	roadByTile     map[int]*Road
+	roadsDirty     bool
+	vehicles       []*Vehicle
+	nextVehicleID  int
+	ships          []*Ship
+	nextShipID     int
+	aircraft       []*Aircraft
+	nextAircraftID int
 
-	crudeByIsland map[int]float64
-	fuelByIsland  map[int]float64
+	crudeByIsland     map[int]float64
+	fuelByIsland      map[int]float64
+	woodByIsland      map[int]float64
+	stoneByIsland     map[int]float64
+	crimeByIsland     map[int]float64
+	wasteByIsland     map[int]float64
+	pendingBurials    map[int]int
+	animals           []*Animal
+	wildGrass         map[int]grassUse
+	wildlifeIncidents map[int]WildlifeIncidents
+	wildCarrion       map[int]WildlifeCarrion
+	nextAnimalID      int
+	islandAnchors     map[int][2]int
+
+	techUnlocked        map[string]TechRecord
+	techProgress        map[string]float64
+	researchEvidence    map[int]map[string]float64
+	lastStudyTick       map[string]uint64
+	dailyResearchEffort map[string]float64
+	dailyResearchLoss   float64
+	dailyResearchFactor float64
+
+	religions      []*Religion
+	religionByID   map[int]*Religion
+	nextReligionID int
+
+	founderGenome PolicyGenome
+	genomeHistory []GenomeSample
+
+	polities     []*Polity
+	polityByID   map[int]*Polity
+	islandPolity map[int]int
+	nextPolityID int
+
+	relations      []*DiplomaticRelation
+	relationByPair map[int64]*DiplomaticRelation
+	wars           []*WarRecord
+	nextWarID      int
+	totalWarDead   int
+	atomicStrikes  int
 
 	totalBirths int
 	totalDeaths int
@@ -157,12 +201,13 @@ type Engine struct {
 	anomalies   []*anomalySlot
 	anomalyByID map[string]*anomalySlot
 
-	idleSleepAfter time.Duration
-	maxCatchUpDays int
-	lastViewerAt   time.Time
-	lastSimAt      time.Time
-	sleeping       bool
-	dirty          bool
+	idleSleepAfter  time.Duration
+	maxCatchUpDays  int
+	populationLimit int
+	lastViewerAt    time.Time
+	lastSimAt       time.Time
+	sleeping        bool
+	dirty           bool
 
 	discoveredIslands map[int]bool
 	recentEvents      []string
@@ -175,13 +220,14 @@ type Engine struct {
 func NewEngine(seed int64) *Engine {
 	now := time.Now().UTC()
 	e := &Engine{
-		speed:          1,
-		anomalyByID:    make(map[string]*anomalySlot),
-		maxCatchUpDays: DefaultMaxCatchUpDays,
-		lastViewerAt:   now,
-		lastSimAt:      now,
-		subs:           make(map[chan []byte]struct{}),
-		dirty:          true,
+		speed:           1,
+		anomalyByID:     make(map[string]*anomalySlot),
+		maxCatchUpDays:  DefaultMaxCatchUpDays,
+		populationLimit: PopulationLimit,
+		lastViewerAt:    now,
+		lastSimAt:       now,
+		subs:            make(map[chan []byte]struct{}),
+		dirty:           true,
 	}
 	e.initWorldLocked(seed)
 	return e
@@ -190,6 +236,10 @@ func NewEngine(seed int64) *Engine {
 func (e *Engine) initWorldLocked(seed int64) {
 	e.rng = rand.New(rand.NewSource(seed + 1337))
 	e.world = world.Generate(seed, DefaultWidth, DefaultHeight)
+	e.shoreline = nil
+	e.wasteByIsland = make(map[int]float64)
+	e.pendingBurials = make(map[int]int)
+	e.initWildlifeLocked()
 	e.tick = 0
 	e.year = 1
 	e.day = 1
@@ -198,6 +248,8 @@ func (e *Engine) initWorldLocked(seed int64) {
 	e.nextCitizenID = 1
 	e.nextBuildingID = 1
 	e.nextExpeditionID = 1
+	e.voyagesPlanned, e.settlersMoved, e.rivalryDeaths = 0, 0, 0
+	e.voyagesDeparted, e.voyagesReturned = 0, 0
 	e.citizens = nil
 	e.citizenByID = make(map[int]*Citizen)
 	e.namesByID = make(map[int]string)
@@ -210,14 +262,20 @@ func (e *Engine) initWorldLocked(seed int64) {
 	e.roadsDirty = true
 	e.vehicles = nil
 	e.nextVehicleID = 1
+	e.initTransitLocked()
 
 	e.crudeByIsland = make(map[int]float64)
 	e.fuelByIsland = make(map[int]float64)
+	e.woodByIsland = map[int]float64{1: 24}
+	e.stoneByIsland = make(map[int]float64)
+	e.crimeByIsland = make(map[int]float64)
 
 	e.totalBirths = 0
 	e.totalDeaths = 0
-	e.knowledge = 0
-	e.era = EraTribal
+	e.initTechStateLocked()
+	e.initReligionsLocked()
+	e.initPolitiesLocked()
+	e.initDiplomacyLocked()
 
 	e.gdpWindow = [DaysPerYear]float64{}
 	e.crimeWindow = [DaysPerYear]int{}
@@ -240,11 +298,1071 @@ func (e *Engine) initWorldLocked(seed int64) {
 	e.pendingRevealed = nil
 
 	e.spawnX, e.spawnY = e.world.FindSpawnPoint()
-	e.seedStarterRoadsLocked(e.spawnX, e.spawnY, 1)
+	e.islandAnchors = map[int][2]int{1: {e.spawnX, e.spawnY}}
 	e.resetAnomaliesLocked()
 	e.spawnFoundersLocked()
-	e.addChronicleLocked("society", "30 founding settlers landed in the river valley.")
+	e.captureFounderGenomeLocked()
+	e.addChronicleLocked("society", "30 founding settlers landed in the river valley with only stone-age survival instincts.")
 	e.recordHistorySampleLocked()
+}
+
+func (e *Engine) CitizenDetail(id int) (CitizenDetail, bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	c, ok := e.citizenByID[id]
+	if !ok {
+		name, existed := e.namesByID[id]
+		if !existed {
+			return CitizenDetail{}, false
+		}
+		return CitizenDetail{ID: id, Name: name, Alive: false}, true
+	}
+
+	gen := c.Generation
+	if gen <= 0 {
+		gen = 1
+	}
+	routineDay := int((e.tick + uint64(c.ID)) % 7)
+
+	detail := CitizenDetail{
+		ID:            c.ID,
+		Name:          c.FullName(),
+		Sex:           c.Sex,
+		Age:           c.AgeYears(),
+		Generation:    gen,
+		Alive:         true,
+		Profession:    c.Profession.String(),
+		Action:        c.Action.String(),
+		Goal:          c.GoalLabel,
+		SchedulePhase: schedulePhaseFor(routineDay),
+		Indoors:       c.Indoors,
+		IndoorPlace:   c.IndoorPlace,
+		Food:          int(math.Round(c.Food)),
+		Energy:        int(math.Round(c.Energy)),
+		Health:        int(math.Round(c.Health)),
+		Happiness:     int(math.Round(c.Happiness)),
+		Education:     int(math.Round(c.Education)),
+		Leisure:       int(math.Round(c.Leisure)),
+		Wealth:        int(math.Round(c.Wealth)),
+		FoodStock:     int(math.Round(c.FoodStock)),
+		MeatStock:     int(math.Round(c.MeatStock)),
+		WoodStock:     int(math.Round(c.WoodStock)),
+		StoneStock:    int(math.Round(c.StoneStock)),
+		GoodsStock:    int(math.Round(c.GoodsStock)),
+		IslandID:      c.IslandID,
+		Sick:          c.SickDays > 0,
+		OnBoat:        c.OnBoat || c.RiverBoat,
+		InVehicle:     c.VehicleID > 0,
+		CarFuel:       int(math.Round(c.CarFuel)),
+		Jailed:        c.JailedDays > 0,
+		HasHome:       c.HomeID > 0,
+		Traits:        c.Traits,
+		Genome:        c.Genome,
+		History:       append([]string(nil), c.History...),
+		Mind:          e.mindDetailLocked(c),
+	}
+	if tier := e.citizenShipTierLocked(c); tier > 0 {
+		detail.ShipTierName = shipTierName(tier)
+	}
+	if p := e.polityForCitizenLocked(c); p != nil && p.FallenYear == 0 {
+		islands := e.polityOwnedIslandsLocked(p.ID)
+		detail.PolityID = p.ID
+		detail.PolityName = p.Name
+		detail.PolityGov = polityDisplayGov(p, len(islands))
+		detail.PolityColor = p.Color
+		if p.LeaderID == c.ID {
+			detail.LeaderTitle = p.LeaderTitle
+		}
+	}
+	if rel := e.religionForCitizenLocked(c); rel != nil && rel.ExtinctYear == 0 {
+		detail.ReligionName = rel.Name
+		detail.ReligionType = rel.Type
+		detail.ReligionColor = rel.Color
+	}
+	if c.SpouseID > 0 {
+		detail.SpouseName = e.namesByID[c.SpouseID]
+	}
+	if c.MotherID > 0 {
+		detail.Parents = append(detail.Parents, e.namesByID[c.MotherID])
+	}
+	if c.FatherID > 0 {
+		detail.Parents = append(detail.Parents, e.namesByID[c.FatherID])
+	}
+	for _, cid := range c.ChildrenIDs {
+		if n, exists := e.namesByID[cid]; exists {
+			detail.Children = append(detail.Children, n)
+		}
+	}
+	return detail, true
+}
+
+func (e *Engine) stepDayLocked() {
+	e.tick++
+	e.day++
+	if e.day > DaysPerYear {
+		e.day = 1
+		e.year++
+	}
+	season := seasonForDay(e.day)
+
+	if e.tick%5 == 0 {
+		e.world.RegenerateResources(season)
+	}
+	e.tickAnomaliesLocked()
+
+	for isl, val := range e.crimeByIsland {
+		if val <= 0.05 {
+			delete(e.crimeByIsland, isl)
+		} else {
+			e.crimeByIsland[isl] = val * 0.985
+		}
+	}
+
+	e.dayGDP = 0
+	e.dayCrimes = 0
+	e.dayBirths = 0
+	e.dayDeaths = 0
+
+	encounterGrid := e.stepWildlifeLocked()
+
+	if len(e.citizens) == 0 {
+		e.commitWindowsLocked()
+		e.checkMilestonesLocked()
+		return
+	}
+
+	e.dailyResearchFactor = e.researchSurplusFactorLocked()
+	clear(e.dailyResearchEffort)
+	e.dailyResearchLoss = 0
+	e.stepTechResearchLocked()
+	e.stepReligionsLocked(season)
+	e.stepPolitiesLocked()
+	e.stepDiplomacyAndWarLocked()
+	e.stepFiresLocked(season)
+	e.assignHomelessCitizensLocked()
+
+	if e.tick%12 == 0 {
+		e.dispatchTransitLocked()
+	}
+	if e.tick%60 == 0 {
+		e.upgradeRoadsLocked()
+	}
+
+	demands := e.computeIslandDemandsLocked()
+	e.stepFuelEconomyLocked(demands)
+	e.stepServicesLocked(demands)
+
+	availableFood := make(map[int]float64)
+	staffByIsland := make(map[int]*islandStaff)
+	getStaff := func(isl int) *islandStaff {
+		s, ok := staffByIsland[isl]
+		if !ok {
+			s = &islandStaff{}
+			staffByIsland[isl] = s
+		}
+		return s
+	}
+
+	for _, c := range e.citizens {
+		availableFood[c.IslandID] += math.Min(24, c.FoodStock+c.MeatStock)
+		st := getStaff(c.IslandID)
+		if c.SickDays > 0 {
+			st.sick++
+		}
+		if c.AgeYears() >= 15 && !c.OnBoat && c.JailedDays == 0 {
+			st.adults++
+			adjustStaffCount(st, c.Profession, 1)
+		}
+	}
+
+	for _, b := range e.buildings {
+		if b.Kind == "farm" && !b.OnFire {
+			availableFood[b.IslandID] += b.FoodReserve
+		}
+	}
+	gini := e.computeGiniLocked()
+
+	reservedBeds := make(map[int]int)
+	reservedProj := make(map[int]map[BuildProject]int)
+	resCount := func(isl int, p BuildProject) int {
+		if m, ok := reservedProj[isl]; ok {
+			return m[p]
+		}
+		return 0
+	}
+	incRes := func(isl int, p BuildProject) {
+		m, ok := reservedProj[isl]
+		if !ok {
+			m = make(map[BuildProject]int)
+			reservedProj[isl] = m
+		}
+		m[p]++
+	}
+
+	newHomeBeds := 6
+	if e.hasTechLocked("masonry") {
+		newHomeBeds = 10
+	}
+
+	projectNeed := func(d IslandDemand, p BuildProject) int {
+		switch p {
+		case ProjectCampfire:
+			return d.CampfireNeed
+		case ProjectFarm:
+			return d.FarmNeed
+		case ProjectCityHall:
+			return d.CityHallNeed
+		case ProjectSchool:
+			return d.SchoolNeed
+		case ProjectUniversity:
+			return d.UniversityNeed
+		case ProjectLab:
+			return d.LabNeed
+		case ProjectHospital:
+			return d.HospitalNeed
+		case ProjectPolice:
+			return d.PoliceNeed
+		case ProjectFireStation:
+			return d.FireStationNeed
+		case ProjectFortification:
+			return d.FortificationNeed
+		case ProjectWildlifeProtection:
+			return d.WildlifeProtectionNeed
+		case ProjectTavern:
+			return d.TavernNeed
+		case ProjectGuildHall:
+			return d.GuildHallNeed
+		case ProjectTheater:
+			return d.TheaterNeed
+		case ProjectMall:
+			return d.MallNeed
+		case ProjectStadium:
+			return d.StadiumNeed
+		case ProjectAirport:
+			return d.AirportNeed
+		case ProjectFactory:
+			return d.FactoryNeed
+		case ProjectPower:
+			return d.PowerNeed
+		case ProjectFusion:
+			return d.FusionNeed
+		case ProjectOffice:
+			return d.OfficeNeed
+		case ProjectArcology:
+			return d.ArcologyNeed
+		case ProjectSpaceport:
+			return d.SpaceportNeed
+		case ProjectMarket:
+			return d.MarketNeed
+		case ProjectPark:
+			return d.ParkNeed
+		case ProjectDock:
+			return d.DockNeed
+		case ProjectOilRig:
+			return d.OilRigNeed
+		case ProjectGasStation:
+			return d.GasStationNeed
+		case ProjectWasteYard:
+			return d.WasteYardNeed
+		case ProjectGraveyard:
+			return d.GraveyardNeed
+		case ProjectShrine:
+			return d.ShrineNeed
+		default:
+			return 0
+		}
+	}
+
+	for _, c := range e.citizens {
+		if c.BuildProject == ProjectNone {
+			continue
+		}
+		if c.JailedDays > 0 || c.OnBoat || c.ExpeditionID > 0 {
+			c.BuildProject = ProjectNone
+			continue
+		}
+		d := demands[c.IslandID]
+		switch c.BuildProject {
+		case ProjectHouse:
+			if reservedBeds[c.IslandID] < d.HousingDeficit {
+				reservedBeds[c.IslandID] += newHomeBeds
+			} else {
+				c.BuildProject = ProjectNone
+			}
+		case ProjectUpgrade:
+			if d.UpgradeableHomes == 0 {
+				c.BuildProject = ProjectNone
+			}
+		case ProjectUpgradeFarm:
+			if d.UpgradeableFarms == 0 {
+				c.BuildProject = ProjectNone
+			}
+		default:
+			if resCount(c.IslandID, c.BuildProject) < projectNeed(d, c.BuildProject) {
+				incRes(c.IslandID, c.BuildProject)
+			} else {
+				c.BuildProject = ProjectNone
+			}
+		}
+	}
+
+	civicPriority := []BuildProject{
+		ProjectFarm,
+		ProjectFusion,
+		ProjectPower,
+		ProjectOilRig,
+		ProjectGasStation,
+		ProjectDock,
+		ProjectCampfire,
+		ProjectGraveyard,
+		ProjectWasteYard,
+		ProjectFortification,
+		ProjectWildlifeProtection,
+		ProjectFireStation,
+		ProjectHospital,
+		ProjectSchool,
+		ProjectUniversity,
+		ProjectLab,
+		ProjectCityHall,
+		ProjectPolice,
+		ProjectMarket,
+		ProjectTavern,
+		ProjectGuildHall,
+		ProjectFactory,
+		ProjectOffice,
+		ProjectTheater,
+		ProjectMall,
+		ProjectStadium,
+		ProjectAirport,
+		ProjectArcology,
+		ProjectSpaceport,
+		ProjectPark,
+	}
+
+	nextUnreservedCivic := func(isl int, d IslandDemand) BuildProject {
+		for _, p := range civicPriority {
+			if projectNeed(d, p)-resCount(isl, p) > 0 {
+				return p
+			}
+		}
+		return ProjectNone
+	}
+
+	var anomCtx *AnomalyContext
+	if e.hasActiveAnomaliesLocked() {
+		anomCtx = e.anomalyCtxLocked()
+	}
+
+	var newborns []*Citizen
+	var deadIDs []int
+
+	// Rotate first access to finite food, jobs and partners so older IDs are not always served first.
+	farmWorkers := make(map[int]int)
+	start := int(e.tick % uint64(max(1, len(e.citizens))))
+	for i := range e.citizens {
+		c := e.citizens[(start+i)%len(e.citizens)]
+		if c.Health <= 0 {
+			continue
+		}
+		if c.Mind.Plan != "" && c.Mind.PlanUntil <= e.tick && c.ExpeditionID == 0 && !c.OnBoat {
+			c.Mind.Plan = ""
+			c.HasWorkshopSite = false
+		}
+		c.AgeDays++
+		if c.BirthCooldown > 0 {
+			c.BirthCooldown--
+		}
+
+		if c.JailedDays > 0 {
+			e.detachVehicleLocked(c)
+			c.JailedDays--
+			c.Action = ActJailed
+			c.GoalLabel = "Serving jail sentence"
+			c.BuildProject = ProjectNone
+			c.RiverBoat = false
+			c.PendingBridge = false
+			c.ExpeditionID = 0
+			c.Food = math.Max(c.Food, 55)
+			c.Energy = math.Max(c.Energy, 65)
+			c.Happiness = clamp(c.Happiness-0.8, 0, 100)
+			if ps := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "police"); ps != nil {
+				e.enterBuildingLocked(c, ps, "Serving jail sentence")
+			}
+			if c.JailedDays == 0 {
+				e.leaveBuildingLocked(c)
+				c.ClearGoal()
+				c.AddLog(e.year, "Released from jail")
+			}
+			continue
+		}
+
+		d := demands[c.IslandID]
+		foodPerCapita := availableFood[c.IslandID] / float64(max(1, d.Population))
+		st := getStaff(c.IslandID)
+		builderRatio := 0.0
+		if d.Population > 0 {
+			builderRatio = float64(st.builders) / float64(d.Population)
+		}
+		ctx := SocietyContext{
+			ConstructionDemand: d.ConstructionDemand(),
+			BuilderRatio:       builderRatio,
+			FoodPerCapita:      foodPerCapita,
+			Gini:               gini,
+			CrimeRate:          d.CrimeRate,
+			Era:                e.era,
+			Year:               e.year,
+			Demand:             d,
+			DoctorCount:        st.doctors,
+			FirefighterCount:   st.firefighters,
+			TeacherCount:       st.teachers,
+			EngineerCount:      st.engineers,
+			ExecutiveCount:     st.executives,
+			PoliceCount:        st.police,
+			WorkingAdults:      st.adults,
+			FarmerCount:        st.farmers,
+		}
+
+		recheckInterval := uint64(90)
+		if d.Blackout || d.FuelShortage || d.ResidentialCount == 0 || d.FarmNeed > 0 || foodPerCapita < 4.0 {
+			recheckInterval = 25
+		}
+		if c.AgeDays == 15*DaysPerYear {
+			st.adults++
+		}
+		if (c.AgeDays == 15*DaysPerYear) || (c.AgeYears() >= 15 && c.VehicleID == 0 && (e.tick+uint64(c.ID))%recheckInterval == 0) {
+			prev := c.Profession
+			c.ChooseProfession(e.rng, ctx)
+			if prev != c.Profession {
+				adjustStaffCount(st, prev, -1)
+				adjustStaffCount(st, c.Profession, 1)
+			}
+		}
+
+		hungerDrain := 9.5
+		if season == "Winter" {
+			hungerDrain = 11.0
+		}
+		if age := c.AgeYears(); age < 6 {
+			hungerDrain *= 0.65
+		} else if age < 15 {
+			hungerDrain *= 0.83
+		}
+		c.Food = clamp(c.Food-hungerDrain, 0, 100)
+		c.Energy = clamp(c.Energy-6.5, 0, 100)
+		stepCitizenLeisureDrainLocked(c)
+
+		if c.Food < 75 {
+			if c.FoodStock >= 1.0 {
+				c.FoodStock -= 1.0
+				c.Food = clamp(c.Food+28, 0, 100)
+			} else if c.MeatStock >= 1 {
+				c.MeatStock--
+				c.Food = clamp(c.Food+28, 0, 100)
+			} else if e.useHouseholdMealLocked(c) || e.buyMealLocked(c) {
+				c.Food = clamp(c.Food+28, 0, 100)
+			} else if (c.Food < 35 || (c.AgeYears() < 12 && c.Food < 46)) && e.gleanMealLocked(c) {
+				c.Food = clamp(c.Food+28, 0, 100)
+			}
+		}
+
+		e.shareFamilyFoodLocked(c)
+		e.contributeToHouseholdLocked(c)
+
+		happyTarget := 46.0
+		if c.HomeID > 0 {
+			happyTarget += 18
+			if b := e.buildingByID[c.HomeID]; b != nil {
+				if b.Kind == "arcology" {
+					happyTarget += 18
+				} else {
+					happyTarget += float64(b.Level-1) * 5
+				}
+			}
+		}
+		if c.Food > 60 {
+			happyTarget += 12
+		} else if c.Food < 25 {
+			happyTarget -= 22
+		}
+		if c.Leisure > 70 {
+			happyTarget += 6
+		} else if c.Leisure < 25 {
+			happyTarget -= 12
+		}
+		if c.Wealth > 30 {
+			happyTarget += 10
+		}
+		if c.SpouseID > 0 {
+			happyTarget += 8
+		}
+		if leisure := d.ParkCount*4 + d.TavernCount*5 + d.TheaterCount*7 + d.MallCount*8 + d.StadiumCount*12; leisure > 0 {
+			happyTarget += math.Min(18, float64(leisure))
+		}
+		if d.CityHallCount > 0 {
+			happyTarget += 4
+		}
+		happyTarget -= math.Min(12, d.WasteBacklog/float64(max(1, d.Population))*10)
+		if d.Blackout {
+			happyTarget -= 16
+		}
+		if d.ActiveFires > 0 {
+			happyTarget -= 10
+		}
+		if c.SickDays > 0 {
+			happyTarget -= 18
+		}
+		c.Happiness = clamp(c.Happiness+(happyTarget-c.Happiness)*0.08, 0, 100)
+
+		if c.VehicleID > 0 && c.Food < 32 && c.FoodStock < 1 {
+			e.detachVehicleLocked(c)
+			c.ClearGoal()
+		}
+		if c.VehicleID > 0 {
+			if e.findVehicleByIDLocked(c.VehicleID) != nil {
+				if e.updateHealthAndCheckDeathLocked(c, season, d) {
+					deadIDs = append(deadIDs, c.ID)
+				}
+				continue
+			}
+			c.VehicleID = 0
+		}
+
+		canUpgradeOwn := false
+		if b := e.buildingByID[c.HomeID]; b != nil && b.Kind == "hut" && b.IslandID == c.IslandID && b.Level < e.maxHomeLevelAtLocked(b.X, b.Y, b.IslandID) {
+			canUpgradeOwn = true
+		}
+		hasHouseNeed := c.BuildProject == ProjectHouse || (d.HousingDeficit-reservedBeds[c.IslandID]) > 0
+		nextCivic := nextUnreservedCivic(c.IslandID, d)
+		hasCivicNeed := (c.BuildProject >= ProjectMarket && c.BuildProject != ProjectShrine) || nextCivic != ProjectNone
+		hasUpgradeNeed := c.BuildProject == ProjectUpgrade || c.BuildProject == ProjectUpgradeFarm ||
+			(d.UpgradeableFarms > 0 && c.Profession == ProfBuilder) ||
+			(d.UpgradeableHomes > 0 && (c.Profession == ProfBuilder || canUpgradeOwn))
+		hasAnyBuildNeed := hasHouseNeed || hasCivicNeed || hasUpgradeNeed
+
+		keepGoal := c.GoalDays > 0 && c.GoalAction != ActIdle
+		if keepGoal {
+			if c.OnBoat || c.ExpeditionID > 0 {
+				c.GoalAction = ActSail
+			} else if c.Food < 37 && c.FoodStock < 1 && c.GoalAction != ActForage && c.GoalAction != ActFarm {
+				keepGoal = false
+			} else if c.Energy < 16 && c.GoalAction != ActRest {
+				keepGoal = false
+			} else if d.ActiveFires > 0 && c.Profession == ProfFirefighter && c.GoalAction != ActFightFire {
+				keepGoal = false
+			} else if c.GoalAction == ActFightFire && d.ActiveFires == 0 {
+				keepGoal = false
+			} else if c.GoalAction == ActBuild && !hasAnyBuildNeed {
+				keepGoal = false
+			} else if c.GoalAction == ActRest && c.Energy >= 92 && c.SickDays == 0 {
+				keepGoal = false
+			} else if c.GoalAction == ActLeisure && c.Leisure >= 92 {
+				keepGoal = false
+			}
+		}
+
+		if keepGoal {
+			c.Action = c.GoalAction
+			c.GoalDays--
+		} else {
+			modFn := func(scores *ActionScores) {
+				e.evaluatePersonalChoicesLocked(c, d, scores)
+				if anomCtx != nil {
+					e.modifyCitizenUtilityLocked(anomCtx, c, scores)
+				}
+			}
+			routineDay := int((e.tick + uint64(c.ID)) % 7)
+			nextAct := c.DecideAction(
+				e.rng,
+				season,
+				routineDay,
+				hasHouseNeed,
+				hasCivicNeed,
+				hasUpgradeNeed,
+				d.ActiveFires > 0,
+				st.sick > 0,
+				ctx,
+				modFn,
+			)
+			if nextAct != c.GoalAction || c.GoalDays <= 0 {
+				c.GoalAction = nextAct
+				c.GoalDays = goalDurationFor(nextAct, e.rng)
+				c.GoalX = -1
+				c.GoalY = -1
+				c.WalkPath = nil
+				c.WalkPathIdx = 0
+				c.GoalLabel = nextAct.String()
+			}
+			c.Action = nextAct
+		}
+
+		e.considerWildlifeLocked(c, encounterGrid)
+
+		if c.Action == ActBuild {
+			if c.BuildProject == ProjectNone {
+				urgentHousing := d.HousingCap == 0 || (d.Homeless-reservedBeds[c.IslandID]) >= 6
+				urgentGrid := nextCivic == ProjectFarm || nextCivic == ProjectFusion ||
+					nextCivic == ProjectPower || nextCivic == ProjectOilRig || nextCivic == ProjectGasStation
+				if urgentHousing && hasHouseNeed {
+					c.BuildProject = ProjectHouse
+					reservedBeds[c.IslandID] += newHomeBeds
+				} else if urgentGrid {
+					c.BuildProject = nextCivic
+					incRes(c.IslandID, nextCivic)
+				} else if nextCivic != ProjectNone {
+					c.BuildProject = nextCivic
+					incRes(c.IslandID, nextCivic)
+				} else if d.UpgradeableFarms > 0 && c.Profession == ProfBuilder && e.rng.Float64() < 0.55 {
+					c.BuildProject = ProjectUpgradeFarm
+				} else if hasHouseNeed && d.UpgradeableHomes > 0 && d.ResidentialCount >= 8 && e.rng.Float64() < 0.45 {
+					c.BuildProject = ProjectUpgrade
+					reservedBeds[c.IslandID] += 4
+				} else if hasHouseNeed {
+					c.BuildProject = ProjectHouse
+					reservedBeds[c.IslandID] += newHomeBeds
+				} else if d.UpgradeableFarms > 0 && c.Profession == ProfBuilder {
+					c.BuildProject = ProjectUpgradeFarm
+				} else if d.UpgradeableHomes > 0 {
+					c.BuildProject = ProjectUpgrade
+				}
+			}
+		} else if c.Action != ActPreach && c.Action != ActRest {
+			c.BuildProject = ProjectNone
+		}
+
+		arm := mindArm(c.Action)
+		observing := arm > 0 && (e.tick+uint64(c.ID))%4 == 0
+		var context [mindInputs]float32
+		var before float64
+		if observing {
+			context = c.mindContext()
+			before = c.actionSatisfaction()
+		}
+		e.executeActionLocked(c, season, d, resCount, incRes, farmWorkers)
+		if observing {
+			after := c.actionSatisfaction()
+			c.Mind.learn(arm, context, (after-before)/4)
+		}
+		e.syncIndoorPresenceLocked(c)
+		if c.PendingBridge {
+			e.handlePendingBridgeLocked(c)
+		}
+
+		if e.updateHealthAndCheckDeathLocked(c, season, d) {
+			deadIDs = append(deadIDs, c.ID)
+			continue
+		}
+
+		if baby := e.tryReproduceLocked(c, len(newborns)); baby != nil {
+			newborns = append(newborns, baby)
+			e.nextCitizenID++
+		}
+	}
+
+	for _, c := range e.citizens {
+		if c.Health <= 0 {
+			deadIDs = append(deadIDs, c.ID)
+		}
+	}
+	if len(deadIDs) > 0 {
+		deadSet := make(map[int]struct{}, len(deadIDs))
+		for _, id := range deadIDs {
+			if _, already := deadSet[id]; already {
+				continue
+			}
+			deadSet[id] = struct{}{}
+			e.handleDeathCleanupLocked(id)
+		}
+		alive := e.citizens[:0]
+		for _, c := range e.citizens {
+			if _, dead := deadSet[c.ID]; !dead {
+				alive = append(alive, c)
+			}
+		}
+		e.citizens = alive
+	}
+
+	for _, baby := range newborns {
+		e.registerCitizenLocked(baby)
+		e.totalBirths++
+		e.dayBirths++
+	}
+
+	e.commitWindowsLocked()
+	e.checkMilestonesLocked()
+	if e.tick%90 == 0 {
+		e.recordHistorySampleLocked()
+	}
+}
+
+func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
+	if !e.canVoyageLocked() && !c.OnBoat {
+		e.finishVoyageLocked(c, -0.25)
+		return
+	}
+
+	if !c.OnBoat {
+		if c.ExpeditionID == 0 && !e.planVoyageLocked(c, rx, ry) {
+			c.ClearGoal()
+			return
+		}
+		if e.tick > c.Mind.PlanUntil || c.Health < 45 || c.Food < 28 {
+			e.finishVoyageLocked(c, -0.35)
+			return
+		}
+		if c.WoodStock < BoatWoodCost && c.Wealth < 18 {
+			c.GoalLabel = "Gathering timber for a boat"
+			e.ensureWoodLocked(c, rx, ry, BoatWoodCost, 1.0)
+			return
+		}
+
+		cx, cy := c.Mind.DepartX, c.Mind.DepartY
+		c.GoalLabel = "Heading to the departure shore"
+		e.walkTowardLocked(c, float64(cx), float64(cy), 0.90)
+		if math.Hypot(c.X-float64(cx), c.Y-float64(cy)) >= 1.8 {
+			return
+		}
+
+		wx, wy, waterOK := e.world.FindAdjacentWater(cx, cy)
+		if !waterOK || !c.HasTarget {
+			e.finishVoyageLocked(c, -0.4)
+			return
+		}
+		seaPath := e.world.FindSeaPath(wx, wy, int(math.Round(c.TargetX)), int(math.Round(c.TargetY)))
+		if len(seaPath) < 2 {
+			e.finishVoyageLocked(c, -0.5)
+			return
+		}
+
+		if c.WoodStock >= BoatWoodCost {
+			c.WoodStock -= BoatWoodCost
+		} else {
+			c.Wealth -= 18
+		}
+		e.detachVehicleLocked(c)
+		c.X, c.Y = float64(wx), float64(wy)
+		c.OnBoat, c.RiverBoat, c.ReturningHome = true, false, false
+		c.SeaPath, c.SeaPathIdx = seaPath, 1
+		c.GoalLabel = "Sailing across open sea"
+		c.AddLog(e.year, "Chose to leave the island on a voyage")
+		e.voyagesDeparted++
+		e.addChronicleLocked("colony", c.FullName()+" set sail.")
+		return
+	}
+
+	if c.FoodStock < 5 && (e.tick+uint64(c.ID))%3 == 0 {
+		c.FoodStock += 1.4
+	}
+	if !c.ReturningHome && (c.Health < 48 || c.Food < 26) {
+		e.returnFromVoyageLocked(c, rx, ry)
+	}
+
+	if len(c.SeaPath) == 0 || c.SeaPathIdx >= len(c.SeaPath) {
+		if !c.HasTarget {
+			e.returnFromVoyageLocked(c, rx, ry)
+		}
+
+		if c.HasTarget {
+			path := e.world.FindSeaPath(rx, ry, int(math.Round(c.TargetX)), int(math.Round(c.TargetY)))
+			if len(path) >= 2 {
+				c.SeaPath = path
+				c.SeaPathIdx = 1
+			} else {
+				c.ReturningHome = true
+				if lx, ly, landOK := e.world.FindNearestLand(rx, ry, 0); landOK {
+					c.TargetX, c.TargetY = float64(lx), float64(ly)
+					c.SeaPath = e.world.FindSeaPath(rx, ry, lx, ly)
+					c.SeaPathIdx = 1
+				}
+			}
+		}
+	}
+
+	if c.ReturningHome {
+		c.GoalLabel = "Sailing back to harbor"
+	} else {
+		c.GoalLabel = fmt.Sprintf("Sailing toward (%d,%d)", int(c.TargetX), int(c.TargetY))
+	}
+
+	speed := 0.78
+	if e.hasTechLocked("caravels") {
+		speed = 0.96
+	}
+	if e.hasTechLocked("steam_power") {
+		speed = 1.15
+	}
+	if e.hasTechLocked("vtol_maglev") {
+		speed = 1.40
+	}
+
+	if len(c.SeaPath) > 0 && c.SeaPathIdx < len(c.SeaPath) {
+		remaining := speed
+		for remaining > 0 && c.SeaPathIdx < len(c.SeaPath) {
+			wx := float64(c.SeaPath[c.SeaPathIdx][0])
+			wy := float64(c.SeaPath[c.SeaPathIdx][1])
+			dx := wx - c.X
+			dy := wy - c.Y
+			dist := math.Hypot(dx, dy)
+			if dist <= remaining {
+				c.X = wx
+				c.Y = wy
+				remaining -= dist
+				c.SeaPathIdx++
+			} else {
+				c.X += (dx / dist) * remaining
+				c.Y += (dy / dist) * remaining
+				remaining = 0
+			}
+		}
+	} else {
+		moveBoatToward(e.world, c, c.TargetX, c.TargetY, speed)
+	}
+
+	e.recordResearchEvidenceLocked(c, "sail_coast", 0.0055)
+	nx, ny := int(math.Round(c.X)), int(math.Round(c.Y))
+	if newly := e.world.RevealAround(nx, ny, 7); len(newly) > 0 {
+		e.pendingRevealed = append(e.pendingRevealed, newly...)
+		e.recordResearchEvidenceLocked(c, "sail_coast", float64(len(newly))*0.045)
+	}
+
+	if !c.ReturningHome {
+		tgtTile := e.world.At(int(math.Round(c.TargetX)), int(math.Round(c.TargetY)))
+		alreadyHeadingToForeign := tgtTile != nil && tgtTile.IslandID > 0 && tgtTile.IslandID != c.IslandID
+		if !alreadyHeadingToForeign {
+			for dy := -7; dy <= 7; dy++ {
+				spotted := false
+				for dx := -7; dx <= 7; dx++ {
+					t := e.world.At(nx+dx, ny+dy)
+					if t != nil && t.IslandID > 0 && t.IslandID != c.IslandID && e.world.IsBuildable(t.X, t.Y) {
+						if p := e.world.FindSeaPath(nx, ny, t.X, t.Y); len(p) >= 2 {
+							c.TargetX = float64(t.X)
+							c.TargetY = float64(t.Y)
+							c.HasTarget = true
+							c.SeaPath = p
+							c.SeaPathIdx = 1
+							spotted = true
+							break
+						}
+					}
+				}
+				if spotted {
+					break
+				}
+			}
+		}
+	}
+
+	curr := e.world.At(nx, ny)
+	if curr != nil && curr.IslandID > 0 && e.world.IsBuildable(nx, ny) {
+		if curr.IslandID != c.IslandID {
+			if !c.ReturningHome && !e.decideSettlementLocked(c, curr) {
+				c.AddLog(e.year, "Explored a foreign coast and chose to return home")
+				e.returnFromVoyageLocked(c, nx, ny)
+				return
+			}
+			// A route may touch another shore on the way home; that is not a settlement.
+			if !c.ReturningHome {
+				originIsland := c.IslandID
+				e.vacateHomeLocked(c)
+				c.IslandID = curr.IslandID
+				c.OnBoat, c.RiverBoat = false, false
+				c.SeaPath = nil
+				e.finishVoyageLocked(c, 0.8)
+				e.settlersMoved++
+				c.AddLog(e.year, fmt.Sprintf("Chose to settle on Island #%d", curr.IslandID))
+				if newly := e.world.RevealIsland(curr.IslandID); len(newly) > 0 {
+					e.pendingRevealed = append(e.pendingRevealed, newly...)
+				}
+				e.islandAnchorLocked(curr.IslandID, nx, ny)
+				e.assignColonizedIslandPolityLocked(curr.IslandID, originIsland)
+				if !e.discoveredIslands[curr.IslandID] {
+					e.discoveredIslands[curr.IslandID] = true
+					e.addChronicleLocked("colony", fmt.Sprintf("%s founded a settlement on Island #%d.", c.FullName(), curr.IslandID))
+					e.notifyAnomaliesLocked(WorldEvent{Kind: "colony_founded", CitizenID: c.ID, IslandID: curr.IslandID})
+				}
+				return
+			}
+		} else if c.ReturningHome {
+			c.OnBoat, c.RiverBoat, c.ReturningHome = false, false, false
+			c.SeaPath = nil
+			e.finishVoyageLocked(c, 0.25)
+			c.AddLog(e.year, "Returned home from exploration")
+			e.voyagesReturned++
+			return
+		}
+	}
+
+	if len(c.SeaPath) > 0 && c.SeaPathIdx >= len(c.SeaPath) {
+		c.SeaPath = nil
+		c.HasTarget = false
+	} else if len(c.SeaPath) == 0 && math.Hypot(c.X-c.TargetX, c.Y-c.TargetY) < 1.8 {
+		c.HasTarget = false
+	}
+}
+
+func (e *Engine) spawnFoundersLocked() {
+	const initialFounders = 30
+	for i := 0; i < initialFounders; i++ {
+		sex := "M"
+		if i%2 == 1 {
+			sex = "F"
+		}
+		ageYears := 18 + e.rng.Intn(14)
+		fx := float64(e.spawnX) + (e.rng.Float64()-0.5)*4.0
+		fy := float64(e.spawnY) + (e.rng.Float64()-0.5)*4.0
+		if !e.world.IsWalkable(int(math.Round(fx)), int(math.Round(fy))) {
+			fx, fy = float64(e.spawnX), float64(e.spawnY)
+		}
+
+		c := &Citizen{
+			ID:         e.nextCitizenID,
+			FirstName:  randomFirstName(e.rng, sex),
+			FamilyName: randomFamilyName(e.rng),
+			Sex:        sex,
+			BirthYear:  1 - ageYears,
+			AgeDays:    ageYears * DaysPerYear,
+			Generation: 1,
+			X:          fx,
+			Y:          fy,
+			IslandID:   1,
+			Traits:     randomTraits(e.rng),
+			Genome:     randomGenome(e.rng),
+			Profession: ProfForager,
+			Action:     ActForage,
+			Food:       82,
+			Energy:     86,
+			Health:     92,
+			Happiness:  72,
+			Education:  10,
+			Leisure:    78,
+			Wealth:     12,
+			FoodStock:  14,
+			WoodStock:  6,
+		}
+		c.AddLog(1, "Arrived as a Gen-1 founding settler")
+		e.registerCitizenLocked(c)
+	}
+}
+
+func (e *Engine) birthLimitReachedLocked(pendingBirths int) bool {
+	return e.populationLimit > 0 && len(e.citizens)+pendingBirths >= e.populationLimit
+}
+
+func (e *Engine) tryReproduceLocked(mother *Citizen, pendingBirths int) *Citizen {
+	if mother.Sex != "F" || mother.SpouseID == 0 || mother.BirthCooldown > 0 || mother.OnBoat {
+		return nil
+	}
+	age := mother.AgeYears()
+	if age < 18 || age > 44 || e.birthLimitReachedLocked(pendingBirths) {
+		return nil
+	}
+	if mother.HomeID == 0 || mother.Food < 50 || mother.Health < 55 {
+		return nil
+	}
+	father := e.citizenByID[mother.SpouseID]
+	if father == nil || father.Health < 45 || father.Food < 40 || father.OnBoat || father.JailedDays > 0 ||
+		mother.JailedDays > 0 || father.SpouseID != mother.ID || father.IslandID != mother.IslandID {
+		return nil
+	}
+
+	familyDrive := 0.5
+	if !mother.Genome.isZero() || !father.Genome.isZero() {
+		familyDrive = (mother.Genome.FamilyDrive + father.Genome.FamilyDrive) / 2
+	}
+	dependents := 0
+	for _, id := range mother.ChildrenIDs {
+		if child := e.citizenByID[id]; child != nil && child.Health > 0 && child.AgeYears() < 15 {
+			dependents++
+		}
+	}
+	// A household balances the wish for another child against the children already relying on it.
+	room := 0.75
+	if home := e.buildingByID[mother.HomeID]; home != nil && len(home.Occupants) < home.Capacity() {
+		room = 1.12
+	}
+	support := 1 / (1 + math.Pow(float64(dependents)/(2.8+familyDrive*5), 2))
+	nutrition := clamp((min(mother.Food, father.Food)-25)/50, 0.3, 1)
+	chance := 0.0070 * (0.55 + 0.8*familyDrive) * support * nutrition * room
+	if mother.choiceNoise(e.rng) > chance {
+		return nil
+	}
+
+	parentGen := mother.Generation
+	if father.Generation > parentGen {
+		parentGen = father.Generation
+	}
+	if parentGen <= 0 {
+		parentGen = 1
+	}
+
+	sex := "M"
+	if e.rng.Float64() < 0.5 {
+		sex = "F"
+	}
+	baby := &Citizen{
+		ID:         e.nextCitizenID,
+		FirstName:  randomFirstName(e.rng, sex),
+		FamilyName: father.FamilyName,
+		Sex:        sex,
+		BirthYear:  e.year,
+		AgeDays:    0,
+		Generation: parentGen + 1,
+		X:          mother.X,
+		Y:          mother.Y,
+		IslandID:   mother.IslandID,
+		Traits:     inheritTraits(e.rng, mother.Traits, father.Traits),
+		Genome:     crossoverGenome(e.rng, mother.Genome, father.Genome),
+		Profession: ProfChild,
+		Action:     ActRest,
+		Food:       90,
+		Energy:     95,
+		Health:     95,
+		Happiness:  80,
+		Education:  5,
+		Leisure:    85,
+		Wealth:     4,
+		FoodStock:  8,
+		MotherID:   mother.ID,
+		FatherID:   father.ID,
+	}
+	e.inheritChildReligionLocked(mother, father, baby)
+	baby.AddLog(e.year, fmt.Sprintf("Born (Gen %d) to %s & %s", baby.Generation, mother.FirstName, father.FirstName))
+
+	if hut := e.buildingByID[mother.HomeID]; hut != nil && len(hut.Occupants) < hut.Capacity() {
+		e.assignHomeLocked(baby, hut)
+	}
+
+	mother.ChildrenIDs = append(mother.ChildrenIDs, baby.ID)
+	father.ChildrenIDs = append(father.ChildrenIDs, baby.ID)
+	mother.BirthCooldown = int(460 + (1-familyDrive)*190 + mother.choiceNoise(e.rng)*100)
+	mother.AddLog(e.year, fmt.Sprintf("Gave birth to %s (Gen %d)", baby.FirstName, baby.Generation))
+	father.AddLog(e.year, fmt.Sprintf("Welcomed child %s (Gen %d)", baby.FirstName, baby.Generation))
+	return baby
+}
+
+func (e *Engine) destroyBuildingLocked(b *Building, reason string) {
+	delete(e.buildingByID, b.ID)
+	delete(e.buildingByTile, b.Y*e.world.Width+b.X)
+	kept := e.buildings[:0]
+	for _, item := range e.buildings {
+		if item.ID != b.ID {
+			kept = append(kept, item)
+		}
+	}
+	e.buildings = kept
+
+	for _, c := range e.citizens {
+		if c.Indoors && c.IndoorBuildingID == b.ID {
+			e.leaveBuildingLocked(c)
+		}
+		if c.HomeID == b.ID {
+			c.HomeID = 0
+			c.Happiness = clamp(c.Happiness-20, 0, 100)
+			c.AddLog(e.year, fmt.Sprintf("Lost home when %s %s", b.DisplayName(), reason))
+		}
+	}
+	e.pruneOrphanRoadsLocked()
+	e.addChronicleLocked("society", fmt.Sprintf("A %s on Island #%d %s!", b.DisplayName(), b.IslandID, reason))
 }
 
 func (e *Engine) addEventLocked(text string) {
@@ -258,55 +1376,11 @@ func (e *Engine) isAnomalyActiveLocked(id string) bool {
 	return false
 }
 
-func (e *Engine) spawnFoundersLocked() {
-	builders := 0
-	for i := 0; i < FounderCount; i++ {
-		sex := "M"
-		if i%2 == 1 {
-			sex = "F"
-		}
-		ageYears := 18 + e.rng.Intn(14)
-		x, y := e.findNearbyWalkable(e.spawnX, e.spawnY, 5)
-		c := &Citizen{
-			ID:         e.nextCitizenID,
-			FirstName:  randomFirstName(e.rng, sex),
-			FamilyName: randomFamilyName(e.rng),
-			Sex:        sex,
-			BirthYear:  1 - ageYears,
-			AgeDays:    ageYears*DaysPerYear + e.rng.Intn(DaysPerYear),
-			X:          float64(x),
-			Y:          float64(y),
-			IslandID:   1,
-			Traits:     randomTraits(e.rng),
-			Profession: ProfForager,
-			Action:     ActIdle,
-			Food:       85 + e.rng.Float64()*15,
-			Energy:     85 + e.rng.Float64()*15,
-			Health:     92 + e.rng.Float64()*8,
-			Happiness:  72 + e.rng.Float64()*16,
-			Education:  18 + e.rng.Float64()*18,
-			Wealth:     12 + e.rng.Float64()*14,
-			FoodStock:  18 + e.rng.Float64()*10,
-			WoodStock:  6 + e.rng.Float64()*6,
-		}
-		c.AddLog(1, "Arrived as a founding settler")
-		initCtx := SocietyContext{
-			ConstructionDemand: 1.0,
-			BuilderRatio:       float64(builders) / float64(FounderCount),
-			FoodPerCapita:      20.0,
-			Era:                EraTribal,
-			Year:               1,
-		}
-		c.ChooseProfession(e.rng, initCtx)
-		if c.Profession == ProfBuilder {
-			builders++
-		}
-		e.registerCitizenLocked(c)
-	}
-}
-
 func (e *Engine) registerCitizenLocked(c *Citizen) {
-	e.nextCitizenID++
+	e.nextCitizenID = max(e.nextCitizenID, c.ID+1)
+	if c.Mind == nil {
+		c.Mind = newCitizenMind(e.world.Seed, c.ID)
+	}
 	e.citizens = append(e.citizens, c)
 	e.citizenByID[c.ID] = c
 	e.namesByID[c.ID] = c.FullName()
@@ -402,62 +1476,10 @@ func (e *Engine) InitJSON() ([]byte, error) {
 	})
 }
 
-func (e *Engine) CitizenDetail(id int) (CitizenDetail, bool) {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-
-	c, ok := e.citizenByID[id]
-	if !ok {
-		name, existed := e.namesByID[id]
-		if !existed {
-			return CitizenDetail{}, false
-		}
-		return CitizenDetail{ID: id, Name: name, Alive: false}, true
-	}
-
-	detail := CitizenDetail{
-		ID:         c.ID,
-		Name:       c.FullName(),
-		Sex:        c.Sex,
-		Age:        c.AgeYears(),
-		Alive:      true,
-		Profession: c.Profession.String(),
-		Action:     c.Action.String(),
-		Goal:       c.GoalLabel,
-		Food:       int(math.Round(c.Food)),
-		Energy:     int(math.Round(c.Energy)),
-		Health:     int(math.Round(c.Health)),
-		Happiness:  int(math.Round(c.Happiness)),
-		Education:  int(math.Round(c.Education)),
-		Wealth:     int(math.Round(c.Wealth)),
-		FoodStock:  int(math.Round(c.FoodStock)),
-		WoodStock:  int(math.Round(c.WoodStock)),
-		StoneStock: int(math.Round(c.StoneStock)),
-		IslandID:   c.IslandID,
-		Sick:       c.SickDays > 0,
-		OnBoat:     c.OnBoat || c.RiverBoat,
-		InVehicle:  c.VehicleID > 0,
-		CarFuel:    int(math.Round(c.CarFuel)),
-		Jailed:     c.JailedDays > 0,
-		HasHome:    c.HomeID > 0,
-		Traits:     c.Traits,
-		History:    append([]string(nil), c.History...),
-	}
-	if c.SpouseID > 0 {
-		detail.SpouseName = e.namesByID[c.SpouseID]
-	}
-	if c.MotherID > 0 {
-		detail.Parents = append(detail.Parents, e.namesByID[c.MotherID])
-	}
-	if c.FatherID > 0 {
-		detail.Parents = append(detail.Parents, e.namesByID[c.FatherID])
-	}
-	for _, cid := range c.ChildrenIDs {
-		if n, exists := e.namesByID[cid]; exists {
-			detail.Children = append(detail.Children, n)
-		}
-	}
-	return detail, true
+func (e *Engine) SetPopulationLimit(limit int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.populationLimit = max(0, limit)
 }
 
 func (e *Engine) SetSpeed(speed int) {
@@ -511,6 +1533,11 @@ func (e *Engine) Run(ctx context.Context) {
 	}
 }
 
+func (e *Engine) stepAcceleratedDayLocked() {
+	e.stepDayLocked()
+	e.stepTrafficLocked(5)
+}
+
 func (e *Engine) stepFrame() {
 	viewers := e.ViewerCount()
 
@@ -534,15 +1561,21 @@ func (e *Engine) stepFrame() {
 	daysToRun := int(e.dayAcc)
 	if daysToRun > 0 {
 		e.dayAcc -= float64(daysToRun)
-		for i := 0; i < daysToRun; i++ {
+		if daysToRun == 1 {
 			e.stepDayLocked()
+		} else {
+			for i := 0; i < daysToRun; i++ {
+				e.stepAcceleratedDayLocked()
+			}
 		}
 		e.lastSimAt = now
 		e.dirty = true
 	}
 
-	// Advance citizen-driven A->B vehicles every 100ms frame while unpaused.
-	e.stepTrafficLocked(daysToRun)
+	// Accelerated days advance traffic inside the loop so trips can finish between decisions.
+	if daysToRun <= 1 {
+		e.stepTrafficLocked(daysToRun)
+	}
 	if daysToRun == 0 && len(e.vehicles) == 0 && !e.roadsDirty {
 		e.mu.Unlock()
 		return
@@ -566,458 +1599,181 @@ func (e *Engine) stepFrame() {
 
 type islandStaff struct {
 	builders     int
+	farmers      int
 	doctors      int
 	firefighters int
 	teachers     int
 	engineers    int
 	executives   int
 	police       int
+	adults       int
 	sick         int
 }
 
-func (e *Engine) stepDayLocked() {
-	e.tick++
-	e.day++
-	if e.day > DaysPerYear {
-		e.day = 1
-		e.year++
-	}
-	season := seasonForDay(e.day)
-
-	if e.tick%5 == 0 {
-		e.world.RegenerateResources(season)
-	}
-	e.tickAnomaliesLocked()
-
-	e.dayGDP = 0
-	e.dayCrimes = 0
-	e.dayBirths = 0
-	e.dayDeaths = 0
-
-	if len(e.citizens) == 0 {
-		e.commitWindowsLocked()
-		e.checkMilestonesLocked()
-		return
+func (e *Engine) executeActionLocked(
+	c *Citizen,
+	season string,
+	demand IslandDemand,
+	resCount func(int, BuildProject) int,
+	incRes func(int, BuildProject),
+	farmWorkers map[int]int,
+) {
+	if !c.OnBoat {
+		e.ensureDryLandLocked(c)
 	}
 
-	e.checkEraAdvanceLocked()
-	e.stepFiresLocked(season)
-	e.assignHomelessCitizensLocked()
+	eduMult := 1.0 + (c.Education/100.0)*0.45
+	powerMult := 0.35 + 0.65*demand.PowerRatio
+	techBonus := (1.0 + float64(e.era)*0.26 + math.Min(0.6, float64(len(e.techUnlocked))/40.0)) * eduMult
+	rx, ry := int(math.Round(c.X)), int(math.Round(c.Y))
 
-	demands := e.computeIslandDemandsLocked()
-	e.stepFuelEconomyLocked(demands)
-	if e.tick%45 == 0 {
-		e.dispatchExpeditionsLocked(demands)
-	}
-
-	totalFoodStock := 0.0
-	staffByIsland := make(map[int]*islandStaff)
-	getStaff := func(isl int) *islandStaff {
-		s, ok := staffByIsland[isl]
-		if !ok {
-			s = &islandStaff{}
-			staffByIsland[isl] = s
-		}
-		return s
-	}
-
-	for _, c := range e.citizens {
-		totalFoodStock += c.FoodStock
-		st := getStaff(c.IslandID)
-		if c.SickDays > 0 {
-			st.sick++
-		}
-		switch c.Profession {
-		case ProfBuilder:
-			st.builders++
-		case ProfDoctor:
-			st.doctors++
-		case ProfFirefighter:
-			st.firefighters++
-		case ProfTeacher:
-			st.teachers++
-		case ProfEngineer:
-			st.engineers++
-		case ProfExecutive:
-			st.executives++
-		case ProfGuard:
-			st.police++
-		}
-	}
-
-	foodPerCapita := totalFoodStock / float64(len(e.citizens))
-	gini := e.computeGiniLocked()
-	crimeRate := e.computeCrimeRateLocked()
-
-	reservedBeds := make(map[int]int)
-	reservedProj := make(map[int]map[BuildProject]int)
-	resCount := func(isl int, p BuildProject) int {
-		if m, ok := reservedProj[isl]; ok {
-			return m[p]
-		}
-		return 0
-	}
-	incRes := func(isl int, p BuildProject) {
-		m, ok := reservedProj[isl]
-		if !ok {
-			m = make(map[BuildProject]int)
-			reservedProj[isl] = m
-		}
-		m[p]++
-	}
-
-	newHomeBeds := 6
-	if e.era >= EraIndustrial {
-		newHomeBeds = 10
-	}
-
-	projectNeed := func(d IslandDemand, p BuildProject) int {
-		switch p {
-		case ProjectCityHall:
-			return d.CityHallNeed
-		case ProjectPower:
-			return d.PowerNeed
-		case ProjectOilRig:
-			return d.OilRigNeed
-		case ProjectGasStation:
-			return d.GasStationNeed
-		case ProjectFireStation:
-			return d.FireStationNeed
-		case ProjectHospital:
-			return d.HospitalNeed
-		case ProjectSchool:
-			return d.SchoolNeed
-		case ProjectPolice:
-			return d.PoliceNeed
-		case ProjectDock:
-			return d.DockNeed
-		case ProjectFactory:
-			return d.FactoryNeed
-		case ProjectOffice:
-			return d.OfficeNeed
-		case ProjectMarket:
-			return d.MarketNeed
-		case ProjectPark:
-			return d.ParkNeed
-		case ProjectShrine:
-			return d.ShrineNeed
-		default:
-			return 0
-		}
-	}
-
-	for _, c := range e.citizens {
-		if c.BuildProject == ProjectNone {
-			continue
-		}
-		if c.JailedDays > 0 || c.OnBoat || c.ExpeditionID > 0 {
-			c.BuildProject = ProjectNone
-			continue
-		}
-		d := demands[c.IslandID]
-		switch c.BuildProject {
-		case ProjectHouse:
-			if reservedBeds[c.IslandID] < d.HousingDeficit {
-				reservedBeds[c.IslandID] += newHomeBeds
-			} else {
-				c.BuildProject = ProjectNone
+	switch c.Action {
+	case ActRest:
+		if b := e.buildingByID[c.HomeID]; b != nil && b.IslandID == c.IslandID && !b.OnFire {
+			if c.Energy < 30 && math.Hypot(c.X-float64(b.X), c.Y-float64(b.Y)) > 5 {
+				c.GoalLabel = "Resting near work"
+				c.Energy = clamp(c.Energy+24, 0, 100)
+				break
 			}
-		case ProjectUpgrade:
-			if d.UpgradeableHomes == 0 {
-				c.BuildProject = ProjectNone
-			}
-		default:
-			if resCount(c.IslandID, c.BuildProject) < projectNeed(d, c.BuildProject) {
-				incRes(c.IslandID, c.BuildProject)
-			} else {
-				c.BuildProject = ProjectNone
-			}
-		}
-	}
-
-	civicPriority := []BuildProject{
-		ProjectPower,
-		ProjectOilRig,
-		ProjectGasStation,
-		ProjectCityHall,
-		ProjectFireStation,
-		ProjectHospital,
-		ProjectSchool,
-		ProjectPolice,
-		ProjectDock,
-		ProjectFactory,
-		ProjectOffice,
-		ProjectMarket,
-		ProjectPark,
-	}
-
-	nextUnreservedCivic := func(isl int, d IslandDemand) BuildProject {
-		for _, p := range civicPriority {
-			if projectNeed(d, p)-resCount(isl, p) > 0 {
-				return p
-			}
-		}
-		return ProjectNone
-	}
-
-	var anomCtx *AnomalyContext
-	if e.hasActiveAnomaliesLocked() {
-		anomCtx = e.anomalyCtxLocked()
-	}
-
-	var newborns []*Citizen
-	var deadIDs []int
-
-	for _, c := range e.citizens {
-		c.AgeDays++
-		if c.BirthCooldown > 0 {
-			c.BirthCooldown--
-		}
-
-		if c.JailedDays > 0 {
-			e.detachVehicleLocked(c)
-			c.JailedDays--
-			c.Action = ActJailed
-			c.GoalLabel = "Serving jail sentence"
-			c.BuildProject = ProjectNone
-			c.RiverBoat = false
-			c.PendingBridge = false
-			c.ExpeditionID = 0
-			c.Food = math.Max(c.Food, 55)
-			c.Energy = math.Max(c.Energy, 65)
-			c.Happiness = clamp(c.Happiness-0.8, 0, 100)
-			if c.JailedDays == 0 {
-				c.ClearGoal()
-				c.AddLog(e.year, "Released from jail")
-			}
-			continue
-		}
-
-		d := demands[c.IslandID]
-		st := getStaff(c.IslandID)
-		builderRatio := 0.0
-		if d.Population > 0 {
-			builderRatio = float64(st.builders) / float64(d.Population)
-		}
-		ctx := SocietyContext{
-			ConstructionDemand: d.ConstructionDemand(),
-			BuilderRatio:       builderRatio,
-			FoodPerCapita:      foodPerCapita,
-			Gini:               gini,
-			CrimeRate:          crimeRate,
-			Era:                e.era,
-			Year:               e.year,
-			Demand:             d,
-			DoctorCount:        st.doctors,
-			FirefighterCount:   st.firefighters,
-			TeacherCount:       st.teachers,
-			EngineerCount:      st.engineers,
-			ExecutiveCount:     st.executives,
-			PoliceCount:        st.police,
-		}
-
-		if (c.AgeDays == 15*DaysPerYear) || (c.AgeYears() >= 15 && c.VehicleID == 0 && (e.tick+uint64(c.ID))%90 == 0) {
-			prev := c.Profession
-			c.ChooseProfession(e.rng, ctx)
-			if prev != c.Profession {
-				adjustStaffCount(st, prev, -1)
-				adjustStaffCount(st, c.Profession, 1)
-			}
-		}
-
-		hungerDrain := 9.5
-		if season == "Winter" {
-			hungerDrain = 11.0
-		}
-		c.Food = clamp(c.Food-hungerDrain, 0, 100)
-		c.Energy = clamp(c.Energy-6.5, 0, 100)
-
-		if c.Food < 75 {
-			if c.FoodStock >= 1.0 {
-				c.FoodStock -= 1.0
-				c.Food = clamp(c.Food+24, 0, 100)
-			} else if c.Wealth >= 2.0 {
-				c.Wealth -= 2.0
-				c.Food = clamp(c.Food+22, 0, 100)
-				e.dayGDP += 2.0
-			} else if c.Food < 26 && foodPerCapita > 11.0 && (d.CityHallCount > 0 || d.MarketCount > 0 || c.AgeYears() < 15) {
-				c.Food = clamp(c.Food+18, 0, 100)
-			}
-		}
-
-		e.shareFamilyFoodLocked(c)
-
-		happyTarget := 46.0
-		if c.HomeID > 0 {
-			happyTarget += 18
-			if b := e.buildingByID[c.HomeID]; b != nil {
-				happyTarget += float64(b.Level-1) * 5
-			}
-		}
-		if c.Food > 60 {
-			happyTarget += 12
-		} else if c.Food < 25 {
-			happyTarget -= 22
-		}
-		if c.Wealth > 30 {
-			happyTarget += 10
-		}
-		if c.SpouseID > 0 {
-			happyTarget += 8
-		}
-		if d.ParkCount > 0 {
-			happyTarget += math.Min(12, float64(d.ParkCount)*4.5)
-		}
-		if d.CityHallCount > 0 {
-			happyTarget += 4
-		}
-		if d.Blackout {
-			happyTarget -= 16
-		}
-		if d.ActiveFires > 0 {
-			happyTarget -= 10
-		}
-		if c.SickDays > 0 {
-			happyTarget -= 18
-		}
-		c.Happiness = clamp(c.Happiness+(happyTarget-c.Happiness)*0.08, 0, 100)
-
-		// Citizens currently driving a vehicle finish their road trip before switching actions.
-		if c.VehicleID > 0 {
-			if e.findVehicleByIDLocked(c.VehicleID) != nil {
-				if e.updateHealthAndCheckDeathLocked(c, season, d) {
-					deadIDs = append(deadIDs, c.ID)
+			c.GoalLabel = "Resting at home"
+			e.travelToLocked(c, float64(b.X), float64(b.Y), 0.78, "Home")
+			if c.VehicleID == 0 && math.Hypot(c.X-float64(b.X), c.Y-float64(b.Y)) < 1.6 {
+				e.enterBuildingLocked(c, b, "Resting at home")
+				c.Energy = clamp(c.Energy+42+float64(b.Level)*3, 0, 100)
+				if c.Food > 40 {
+					c.Health = clamp(c.Health+2.5+float64(b.Level)*0.5, 0, 100)
 				}
-				continue
+				return
 			}
-			c.VehicleID = 0
-		}
-
-		canUpgradeOwn := false
-		if b := e.buildingByID[c.HomeID]; b != nil && b.Kind == "hut" && b.IslandID == c.IslandID && b.Level < e.era+1 {
-			canUpgradeOwn = true
-		}
-		hasHouseNeed := c.BuildProject == ProjectHouse || (d.HousingDeficit-reservedBeds[c.IslandID]) > 0
-		nextCivic := nextUnreservedCivic(c.IslandID, d)
-		hasCivicNeed := (c.BuildProject >= ProjectMarket && c.BuildProject != ProjectShrine) || nextCivic != ProjectNone
-		hasUpgradeNeed := c.BuildProject == ProjectUpgrade || (d.UpgradeableHomes > 0 && (c.Profession == ProfBuilder || canUpgradeOwn))
-		hasAnyBuildNeed := hasHouseNeed || hasCivicNeed || hasUpgradeNeed
-
-		keepGoal := c.GoalDays > 0 && c.GoalAction != ActIdle
-		if keepGoal {
-			if c.OnBoat || c.ExpeditionID > 0 {
-				c.GoalAction = ActSail
-			} else if c.Food < 22 && c.GoalAction != ActForage && c.GoalAction != ActFarm {
-				keepGoal = false
-			} else if c.Energy < 16 && c.GoalAction != ActRest {
-				keepGoal = false
-			} else if d.ActiveFires > 0 && c.Profession == ProfFirefighter && c.GoalAction != ActFightFire {
-				keepGoal = false
-			} else if c.GoalAction == ActFightFire && d.ActiveFires == 0 {
-				keepGoal = false
-			} else if c.GoalAction == ActBuild && !hasAnyBuildNeed {
-				keepGoal = false
-			} else if c.GoalAction == ActRest && c.Energy >= 92 && c.SickDays == 0 {
-				keepGoal = false
-			}
-		}
-
-		if keepGoal {
-			c.Action = c.GoalAction
-			c.GoalDays--
 		} else {
-			var modFn func(*ActionScores)
-			if anomCtx != nil {
-				modFn = func(scores *ActionScores) {
-					e.modifyCitizenUtilityLocked(anomCtx, c, scores)
-				}
-			}
-			routineDay := int((e.tick + uint64(c.ID)) % 7)
-			nextAct := c.DecideAction(
-				e.rng,
-				season,
-				routineDay,
-				hasHouseNeed,
-				hasCivicNeed,
-				hasUpgradeNeed,
-				d.ActiveFires > 0,
-				st.sick > 0,
-				ctx,
-				modFn,
-			)
-			if nextAct != c.GoalAction || c.GoalDays <= 0 {
-				c.GoalAction = nextAct
-				c.GoalDays = goalDurationFor(nextAct, e.rng)
-				c.GoalX = -1
-				c.GoalY = -1
-				c.GoalLabel = nextAct.String()
-			}
-			c.Action = nextAct
+			e.leaveBuildingLocked(c)
+			c.GoalLabel = "Catching breath"
+		}
+		c.Energy = clamp(c.Energy+22, 0, 100)
+
+	case ActForage:
+		e.executeForageLocked(c, rx, ry, techBonus)
+
+	case ActHunt, ActTame, ActFlee:
+		e.leaveBuildingLocked(c)
+		e.executeWildlifeActionLocked(c)
+
+	case ActFarm:
+		e.leaveBuildingLocked(c)
+		if !e.executeFarmPlotLocked(c, season, techBonus, powerMult, farmWorkers) {
+			e.executeForageLocked(c, rx, ry, techBonus)
 		}
 
-		if c.Action == ActBuild {
-			if c.BuildProject == ProjectNone {
-				urgentHousing := d.HousingCap == 0 || (d.Homeless-reservedBeds[c.IslandID]) >= 6
-				if urgentHousing && hasHouseNeed {
-					c.BuildProject = ProjectHouse
-					reservedBeds[c.IslandID] += newHomeBeds
-				} else if nextCivic != ProjectNone {
-					c.BuildProject = nextCivic
-					incRes(c.IslandID, nextCivic)
-				} else if hasHouseNeed && hasUpgradeNeed && d.ResidentialCount >= 8 && e.rng.Float64() < 0.55 {
-					c.BuildProject = ProjectUpgrade
-					reservedBeds[c.IslandID] += 4
-				} else if hasHouseNeed {
-					c.BuildProject = ProjectHouse
-					reservedBeds[c.IslandID] += newHomeBeds
-				} else if hasUpgradeNeed {
-					c.BuildProject = ProjectUpgrade
-				}
-			}
-		} else if c.Action != ActPreach && c.Action != ActRest {
-			c.BuildProject = ProjectNone
-		}
+	case ActBuild:
+		e.leaveBuildingLocked(c)
+		e.executeBuildLocked(c, rx, ry, techBonus)
 
-		e.executeActionLocked(c, season, d, resCount, incRes)
-		if c.PendingBridge {
-			e.handlePendingBridgeLocked(c)
-		}
+	case ActTrade:
+		c.GoalLabel = "Trading goods"
+		e.executeTradeLocked(c)
 
-		if e.updateHealthAndCheckDeathLocked(c, season, d) {
-			deadIDs = append(deadIDs, c.ID)
-			continue
-		}
+	case ActStudy:
+		e.executeStudyLocked(c, powerMult)
 
-		if baby := e.tryReproduceLocked(c); baby != nil {
-			newborns = append(newborns, baby)
-		}
-	}
+	case ActSteal:
+		e.leaveBuildingLocked(c)
+		c.GoalLabel = "Looking for a mark"
+		e.executeStealLocked(c)
 
-	if len(deadIDs) > 0 {
-		deadSet := make(map[int]struct{}, len(deadIDs))
-		for _, id := range deadIDs {
-			deadSet[id] = struct{}{}
-			e.handleDeathCleanupLocked(id)
-		}
-		alive := e.citizens[:0]
-		for _, c := range e.citizens {
-			if _, dead := deadSet[c.ID]; !dead {
-				alive = append(alive, c)
+	case ActPatrol:
+		e.leaveBuildingLocked(c)
+		c.GoalLabel = "Patrolling the city"
+		e.executePatrolLocked(c, demand)
+
+	case ActPreach:
+		c.GoalLabel = "Preaching at Sacred Site"
+		e.executePreachLocked(c, rx, ry, demand, resCount, incRes)
+		if c.VehicleID == 0 && c.BuildProject == ProjectNone {
+			if site := e.findReligionSiteLocked(c.X, c.Y, c.IslandID, c.ReligionID); site != nil && site.Level >= 2 && math.Hypot(c.X-float64(site.X), c.Y-float64(site.Y)) < 2.2 {
+				e.enterBuildingLocked(c, site, "Leading service at "+site.DisplayName())
 			}
 		}
-		e.citizens = alive
-	}
+		e.recordResearchEvidenceLocked(c, "social", 0.0018)
 
-	for _, baby := range newborns {
-		e.registerCitizenLocked(baby)
-		e.totalBirths++
-		e.dayBirths++
-	}
+	case ActSail:
+		e.leaveBuildingLocked(c)
+		e.executeSailLocked(c, rx, ry)
 
-	e.commitWindowsLocked()
-	e.checkMilestonesLocked()
-	if e.tick%90 == 0 {
-		e.recordHistorySampleLocked()
+	case ActWorkshop:
+		e.executeWorkshopLocked(c, rx, ry, techBonus)
+
+	case ActAttack, ActReconcile:
+		e.executeRivalryLocked(c)
+
+	case ActHeal:
+		c.GoalLabel = "On medical rounds"
+		e.executeHealLocked(c, powerMult)
+		if c.VehicleID == 0 {
+			if hosp := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "hospital"); hosp != nil && math.Hypot(c.X-float64(hosp.X), c.Y-float64(hosp.Y)) < 2.2 {
+				e.enterBuildingLocked(c, hosp, "Treating patients at Hospital")
+			}
+		}
+		e.recordResearchEvidenceLocked(c, "heal", 0.0065)
+
+	case ActFightFire:
+		e.leaveBuildingLocked(c)
+		c.GoalLabel = "Fire brigade duty"
+		e.executeFightFireLocked(c)
+
+	case ActTeach:
+		c.GoalLabel = "Teaching"
+		e.executeTeachLocked(c, eduMult)
+		e.recordResearchEvidenceLocked(c, "study", 0.0085)
+
+	case ActAttendSchool:
+		c.GoalLabel = "Attending School"
+		e.executeAttendSchoolLocked(c)
+
+	case ActWorkFactory:
+		c.GoalLabel = "Working Factory shift"
+		e.executeWorkFactoryLocked(c, techBonus, powerMult)
+		if c.VehicleID == 0 {
+			if fac := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "factory"); fac != nil && math.Hypot(c.X-float64(fac.X), c.Y-float64(fac.Y)) < 2.2 {
+				e.enterBuildingLocked(c, fac, "Working Factory shift")
+			}
+		}
+		e.recordResearchEvidenceLocked(c, "industry", 0.0040)
+
+	case ActWorkPower:
+		c.GoalLabel = "Operating Power Grid"
+		e.executeWorkPowerLocked(c, techBonus)
+		e.recordResearchEvidenceLocked(c, "industry", 0.0045)
+
+	case ActWorkOffice:
+		c.GoalLabel = "Working at Business Center"
+		e.executeWorkOfficeLocked(c, techBonus, powerMult)
+		e.recordResearchEvidenceLocked(c, "study", 0.0045)
+
+	case ActWorkOil:
+		e.leaveBuildingLocked(c)
+		c.GoalLabel = "Operating Oil Pumpjack"
+		e.executeWorkOilLocked(c, techBonus, powerMult)
+		e.recordResearchEvidenceLocked(c, "industry", 0.0045)
+
+	case ActWorkGas:
+		c.GoalLabel = "Running Gas Station"
+		e.executeWorkGasLocked(c, techBonus, powerMult)
+		e.recordResearchEvidenceLocked(c, "industry", 0.0038)
+
+	case ActLeisure:
+		if c.GoodsStock >= 1 && c.Leisure < 52 && c.Genome.SavingsDrive < 0.64 {
+			c.GoodsStock--
+			c.Leisure = math.Min(100, c.Leisure+7)
+		}
+		e.executeLeisureLocked(c, powerMult)
+
+	case ActSocialize:
+		e.leaveBuildingLocked(c)
+		e.socializeAndCourtLocked(c)
+		e.recordResearchEvidenceLocked(c, "social", 0.0016)
+
+	default:
+		e.townStrollLocked(c)
 	}
 }
 
@@ -1037,6 +1793,8 @@ func adjustStaffCount(st *islandStaff, p Profession, delta int) {
 		st.executives += delta
 	case ProfGuard:
 		st.police += delta
+	case ProfFarmer:
+		st.farmers += delta
 	}
 }
 
@@ -1112,77 +1870,6 @@ func (e *Engine) stepFiresLocked(season string) {
 	}
 }
 
-func (e *Engine) destroyBuildingLocked(b *Building, reason string) {
-	delete(e.buildingByID, b.ID)
-	delete(e.buildingByTile, b.Y*e.world.Width+b.X)
-	kept := e.buildings[:0]
-	for _, item := range e.buildings {
-		if item.ID != b.ID {
-			kept = append(kept, item)
-		}
-	}
-	e.buildings = kept
-
-	for _, c := range e.citizens {
-		if c.HomeID == b.ID {
-			c.HomeID = 0
-			c.Happiness = clamp(c.Happiness-20, 0, 100)
-			c.AddLog(e.year, fmt.Sprintf("Lost home when %s %s", b.DisplayName(), reason))
-		}
-	}
-	e.addChronicleLocked("society", fmt.Sprintf("A %s on Island #%d %s!", b.DisplayName(), b.IslandID, reason))
-}
-
-func (e *Engine) assignHomelessCitizensLocked() {
-	for _, c := range e.citizens {
-		if c.HomeID > 0 || c.OnBoat {
-			continue
-		}
-
-		if c.SpouseID > 0 {
-			if sp := e.citizenByID[c.SpouseID]; sp != nil && sp.HomeID > 0 && sp.IslandID == c.IslandID {
-				if b := e.buildingByID[sp.HomeID]; b != nil && len(b.Occupants) < b.Capacity() {
-					e.assignHomeLocked(c, b)
-					continue
-				}
-			}
-		}
-
-		if c.MotherID > 0 {
-			if m := e.citizenByID[c.MotherID]; m != nil && m.HomeID > 0 && m.IslandID == c.IslandID {
-				if b := e.buildingByID[m.HomeID]; b != nil && len(b.Occupants) < b.Capacity() {
-					e.assignHomeLocked(c, b)
-					continue
-				}
-			}
-		}
-		if c.FatherID > 0 {
-			if f := e.citizenByID[c.FatherID]; f != nil && f.HomeID > 0 && f.IslandID == c.IslandID {
-				if b := e.buildingByID[f.HomeID]; b != nil && len(b.Occupants) < b.Capacity() {
-					e.assignHomeLocked(c, b)
-					continue
-				}
-			}
-		}
-
-		var best *Building
-		bestFree := 0
-		for _, b := range e.buildings {
-			if b.Kind != "hut" || b.IslandID != c.IslandID {
-				continue
-			}
-			free := b.Capacity() - len(b.Occupants)
-			if free > bestFree {
-				bestFree = free
-				best = b
-			}
-		}
-		if best != nil {
-			e.assignHomeLocked(c, best)
-		}
-	}
-}
-
 func (e *Engine) fillNewHomeLocked(hut *Building, builder *Citizen) {
 	if builder != nil && builder.HomeID == 0 && len(hut.Occupants) < hut.Capacity() {
 		e.assignHomeLocked(builder, hut)
@@ -1236,31 +1923,6 @@ func (e *Engine) commitWindowsLocked() {
 	e.windowIdx = (e.windowIdx + 1) % DaysPerYear
 }
 
-func (e *Engine) checkEraAdvanceLocked() {
-	nextEra := e.era
-	switch {
-	case e.knowledge >= 5500:
-		nextEra = EraModern
-	case e.knowledge >= 1600:
-		nextEra = EraIndustrial
-	case e.knowledge >= 240:
-		nextEra = EraAgrarian
-	}
-	if nextEra > e.era {
-		e.era = nextEra
-		e.upgradeRoadsLocked()
-		switch e.era {
-		case EraAgrarian:
-			e.addChronicleLocked("era", "Agrarian Era reached — Coastal Docks, expeditions, paved streets, stone houses & markets unlocked!")
-		case EraIndustrial:
-			e.addChronicleLocked("era", "Industrial Era reached — Oil Pumpjacks, Gas Stations, Asphalt Avenues, Energy Towers & Business Centers unlocked!")
-		case EraModern:
-			e.addChronicleLocked("era", "Modern Era reached — Glass High-Rises & metropolitan growth unlocked!")
-		}
-		e.notifyAnomaliesLocked(WorldEvent{Kind: "era_advance", Detail: eraName(e.era)})
-	}
-}
-
 func (e *Engine) shareFamilyFoodLocked(c *Citizen) {
 	if c.FoodStock < 5 {
 		return
@@ -1275,7 +1937,8 @@ func (e *Engine) shareFamilyFoodLocked(c *Citizen) {
 		if c.FoodStock < 3 {
 			break
 		}
-		if kid := e.citizenByID[cid]; kid != nil && kid.IslandID == c.IslandID && kid.FoodStock < 4 {
+		if kid := e.citizenByID[cid]; kid != nil && kid.Health > 0 && kid.IslandID == c.IslandID && kid.FoodStock < 4 &&
+			(kid.AgeYears() < 15 || kid.Food < 35) {
 			c.FoodStock -= 2
 			kid.FoodStock += 2
 		}
@@ -1286,7 +1949,7 @@ func (e *Engine) findNearestBuildingLocked(x, y float64, islandID int, kind stri
 	var best *Building
 	bestDist := 1e9
 	for _, b := range e.buildings {
-		if b.IslandID != islandID || b.Kind != kind {
+		if b.IslandID != islandID || b.Kind != kind || b.OnFire {
 			continue
 		}
 		d := math.Hypot(x-float64(b.X), y-float64(b.Y))
@@ -1296,193 +1959,6 @@ func (e *Engine) findNearestBuildingLocked(x, y float64, islandID int, kind stri
 		}
 	}
 	return best
-}
-
-func (e *Engine) executeActionLocked(
-	c *Citizen,
-	season string,
-	demand IslandDemand,
-	resCount func(int, BuildProject) int,
-	incRes func(int, BuildProject),
-) {
-	eduMult := 1.0 + (c.Education/100.0)*0.45
-	powerMult := 0.35 + 0.65*demand.PowerRatio
-	techBonus := (1.0 + float64(e.era)*0.35 + math.Min(0.6, e.knowledge/3500.0)) * eduMult
-	rx, ry := int(math.Round(c.X)), int(math.Round(c.Y))
-
-	switch c.Action {
-	case ActRest:
-		if b := e.buildingByID[c.HomeID]; b != nil && b.IslandID == c.IslandID {
-			c.GoalLabel = "Resting at home"
-			e.travelToLocked(c, float64(b.X), float64(b.Y), 0.78, "Home")
-			if c.VehicleID == 0 && math.Hypot(c.X-float64(b.X), c.Y-float64(b.Y)) < 1.5 {
-				c.Energy = clamp(c.Energy+42+float64(b.Level)*3, 0, 100)
-				if c.Food > 40 {
-					c.Health = clamp(c.Health+2.5+float64(b.Level)*0.5, 0, 100)
-				}
-				return
-			}
-		} else {
-			c.GoalLabel = "Catching breath"
-		}
-		c.Energy = clamp(c.Energy+22, 0, 100)
-
-	case ActForage:
-		var tx, ty int
-		ok := false
-		if c.GoalX >= 0 && c.GoalY >= 0 {
-			t := e.world.At(int(c.GoalX), int(c.GoalY))
-			if t != nil && t.IslandID == c.IslandID && t.Food >= 4 {
-				tx, ty, ok = int(c.GoalX), int(c.GoalY), true
-			}
-		}
-		if !ok {
-			tx, ty, ok = e.findNearbyTile(rx, ry, 18, c.IslandID, func(t *world.Tile) bool {
-				return t.Biome >= world.BiomeSand && t.Biome <= world.BiomeHills && t.Food >= 4
-			})
-			if ok {
-				c.GoalX, c.GoalY = float64(tx), float64(ty)
-			}
-		}
-		if ok {
-			c.GoalLabel = fmt.Sprintf("Foraging near (%d,%d)", tx, ty)
-			e.travelToLocked(c, float64(tx), float64(ty), 0.78, "Foraging Grounds")
-			if c.VehicleID == 0 && math.Hypot(c.X-float64(tx), c.Y-float64(ty)) < 1.5 {
-				t := e.world.At(tx, ty)
-				take := math.Min(t.Food, (3.4+c.Traits.WorkEthic*1.5)*techBonus)
-				t.Food -= take
-				c.FoodStock += take
-				earn := take * 0.55
-				c.Wealth += earn
-				e.dayGDP += take + earn
-				c.Energy = clamp(c.Energy-4, 0, 100)
-			}
-		}
-
-	case ActFarm:
-		var tx, ty int
-		ok := false
-		if c.GoalX >= 0 && c.GoalY >= 0 {
-			t := e.world.At(int(c.GoalX), int(c.GoalY))
-			if t != nil && t.IslandID == c.IslandID && t.Biome == world.BiomePlains && t.Food >= 5 {
-				tx, ty, ok = int(c.GoalX), int(c.GoalY), true
-			}
-		}
-		if !ok {
-			tx, ty, ok = e.findNearbyTile(rx, ry, 18, c.IslandID, func(t *world.Tile) bool {
-				return t.Biome == world.BiomePlains && t.Food >= 5
-			})
-			if ok {
-				c.GoalX, c.GoalY = float64(tx), float64(ty)
-			}
-		}
-		if ok {
-			c.GoalLabel = fmt.Sprintf("Farming plains (%d,%d)", tx, ty)
-			e.travelToLocked(c, float64(tx), float64(ty), 0.74, "Farmland")
-			if c.VehicleID == 0 && math.Hypot(c.X-float64(tx), c.Y-float64(ty)) < 1.5 {
-				t := e.world.At(tx, ty)
-				seasonMult := 1.0
-				if season == "Winter" {
-					seasonMult = 0.42
-				}
-				yield := (5.0 + c.Traits.WorkEthic*2.2) * techBonus * seasonMult
-				t.Food = math.Max(2, t.Food-0.9)
-				c.FoodStock += yield
-				earn := yield * 0.75
-				c.Wealth += earn
-				e.dayGDP += yield*1.2 + earn
-				c.Energy = clamp(c.Energy-5, 0, 100)
-			}
-		} else {
-			c.ClearGoal()
-			c.Action = ActForage
-		}
-
-	case ActBuild:
-		e.executeBuildLocked(c, rx, ry, techBonus)
-
-	case ActTrade:
-		c.GoalLabel = "Trading goods"
-		e.executeTradeLocked(c, techBonus)
-
-	case ActStudy:
-		gain := (0.42 + c.Traits.Curiosity*0.72) * (1.0 + float64(e.era)*0.25) * eduMult
-		e.knowledge += gain
-		c.Education = clamp(c.Education+0.25, 0, 100)
-		stipend := 2.6 + float64(e.era)*1.2
-		c.Wealth += stipend
-		e.dayGDP += stipend * 1.6
-		if c.FoodStock < 4 && e.rng.Float64() < 0.3 {
-			c.FoodStock += 1.5
-		}
-		if hub := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "school"); hub != nil {
-			c.GoalLabel = "Researching at School"
-			e.travelToLocked(c, float64(hub.X), float64(hub.Y), 0.65, "School")
-		} else if hall := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "city_hall"); hall != nil {
-			c.GoalLabel = "Studying at City Hall"
-			e.travelToLocked(c, float64(hall.X), float64(hall.Y), 0.65, "City Hall")
-		} else {
-			c.GoalLabel = "Conducting field research"
-			e.wanderStepLocked(c)
-		}
-
-	case ActSteal:
-		c.GoalLabel = "Looking for a mark"
-		e.executeStealLocked(c)
-
-	case ActPatrol:
-		c.GoalLabel = "Patrolling the city"
-		e.executePatrolLocked(c, demand)
-
-	case ActPreach:
-		c.GoalLabel = "Preaching at Shrine"
-		e.executePreachLocked(c, rx, ry, demand, resCount, incRes)
-
-	case ActSail:
-		e.executeSailLocked(c, rx, ry)
-
-	case ActHeal:
-		c.GoalLabel = "On medical rounds"
-		e.executeHealLocked(c, powerMult)
-
-	case ActFightFire:
-		c.GoalLabel = "Fire brigade duty"
-		e.executeFightFireLocked(c)
-
-	case ActTeach:
-		c.GoalLabel = "Teaching at School"
-		e.executeTeachLocked(c, eduMult)
-
-	case ActAttendSchool:
-		c.GoalLabel = "Attending School"
-		e.executeAttendSchoolLocked(c)
-
-	case ActWorkFactory:
-		c.GoalLabel = "Working Factory shift"
-		e.executeWorkFactoryLocked(c, techBonus, powerMult)
-
-	case ActWorkPower:
-		c.GoalLabel = "Operating Energy Tower"
-		e.executeWorkPowerLocked(c, techBonus)
-
-	case ActWorkOffice:
-		c.GoalLabel = "Working at Business Center"
-		e.executeWorkOfficeLocked(c, techBonus, powerMult)
-
-	case ActWorkOil:
-		c.GoalLabel = "Operating Oil Pumpjack"
-		e.executeWorkOilLocked(c, techBonus, powerMult)
-
-	case ActWorkGas:
-		c.GoalLabel = "Running Gas Station"
-		e.executeWorkGasLocked(c, techBonus, powerMult)
-
-	case ActSocialize:
-		e.socializeAndCourtLocked(c)
-
-	default:
-		e.wanderStepLocked(c)
-	}
 }
 
 func (e *Engine) executeHealLocked(c *Citizen, powerMult float64) {
@@ -1573,38 +2049,6 @@ func (e *Engine) executeFightFireLocked(c *Citizen) {
 	}
 }
 
-func (e *Engine) executeTeachLocked(c *Citizen, eduMult float64) {
-	school := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "school")
-	if school != nil {
-		e.travelToLocked(c, float64(school.X), float64(school.Y), 0.72, "School")
-		if c.VehicleID > 0 {
-			return
-		}
-	}
-	wage := 3.0 + float64(e.era)*0.9
-	c.Wealth += wage
-	e.dayGDP += wage * 1.4
-	e.knowledge += (0.5 + c.Traits.Curiosity*0.5) * eduMult
-
-	taught := 0
-	for _, other := range e.citizens {
-		if other.ID == c.ID || other.IslandID != c.IslandID || other.Education >= 98 {
-			continue
-		}
-		if math.Hypot(c.X-other.X, c.Y-other.Y) < 7.0 {
-			rate := 1.4
-			if other.AgeYears() < 18 {
-				rate = 2.6
-			}
-			other.Education = clamp(other.Education+rate, 0, 100)
-			taught++
-			if taught >= 8 {
-				break
-			}
-		}
-	}
-}
-
 func (e *Engine) executeWorkFactoryLocked(c *Citizen, techBonus, powerMult float64) {
 	fac := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "factory")
 	if fac == nil {
@@ -1617,82 +2061,303 @@ func (e *Engine) executeWorkFactoryLocked(c *Citizen, techBonus, powerMult float
 		c.Wealth += output * 0.85
 		e.dayGDP += output * 2.6
 		c.Energy = clamp(c.Energy-6, 0, 100)
+		c.GoodsStock = math.Min(24, c.GoodsStock+output*0.35)
+	}
+}
+
+func (e *Engine) executeTeachLocked(c *Citizen, eduMult float64) {
+	hub := e.assignedFacilityLocked(c, "school", "university")
+	if hub == nil {
+		e.townStrollLocked(c)
+		return
+	}
+	c.GoalLabel = "Teaching at " + hub.DisplayName()
+	e.travelToLocked(c, float64(hub.X), float64(hub.Y), 0.78, hub.DisplayName())
+	if c.VehicleID == 0 && math.Hypot(c.X-float64(hub.X), c.Y-float64(hub.Y)) < 2.5 {
+		e.enterBuildingLocked(c, hub, "Teaching at "+hub.DisplayName())
+		wage := (3.8 + float64(e.era)*1.1) * eduMult
+		if hub.Kind == "university" {
+			wage *= 1.35
+		}
+		c.Wealth += wage
+		e.dayGDP += wage * 1.5
+		c.Energy = clamp(c.Energy-4, 0, 100)
+		for _, other := range e.citizens {
+			if other.ID == c.ID || other.IslandID != c.IslandID || other.OnBoat {
+				continue
+			}
+			if math.Hypot(other.X-float64(hub.X), other.Y-float64(hub.Y)) < 4.5 && other.Education < 100 {
+				gain := 0.9
+				if hub.Kind == "university" {
+					gain = 1.4
+				}
+				other.Education = clamp(other.Education+gain, 0, 100)
+			}
+		}
+	}
+}
+
+func (e *Engine) executeAttendSchoolLocked(c *Citizen) {
+	hub := e.schoolForLocked(c)
+	if hub == nil {
+		e.townStrollLocked(c)
+		return
+	}
+	c.GoalLabel = "Attending " + hub.DisplayName()
+	e.travelToLocked(c, float64(hub.X), float64(hub.Y), 0.78, hub.DisplayName())
+	if c.VehicleID == 0 && math.Hypot(c.X-float64(hub.X), c.Y-float64(hub.Y)) < 2.5 {
+		e.enterBuildingLocked(c, hub, "Attending "+hub.DisplayName())
+		c.Education = clamp(c.Education+1.2+c.Traits.Curiosity*0.8, 0, 100)
+		c.Happiness = clamp(c.Happiness+0.5, 0, 100)
+		c.Energy = clamp(c.Energy-3, 0, 100)
 	}
 }
 
 func (e *Engine) executeWorkPowerLocked(c *Citizen, techBonus float64) {
-	plant := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "power")
+	plant := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "fusion")
 	if plant == nil {
-		e.wanderStepLocked(c)
+		plant = e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "power")
+	}
+	if plant == nil {
+		e.townStrollLocked(c)
 		return
 	}
-	e.travelToLocked(c, float64(plant.X), float64(plant.Y), 0.82, "Energy Tower")
+	c.GoalLabel = "Operating " + plant.DisplayName()
+	e.travelToLocked(c, float64(plant.X), float64(plant.Y), 0.82, plant.DisplayName())
 	if c.VehicleID == 0 && math.Hypot(c.X-float64(plant.X), c.Y-float64(plant.Y)) < 2.5 {
+		e.enterBuildingLocked(c, plant, "Operating "+plant.DisplayName())
 		wage := (4.8 + c.Traits.WorkEthic*2.4) * techBonus
+		if plant.Kind == "fusion" {
+			wage *= 1.5
+		}
 		c.Wealth += wage
-		e.dayGDP += wage * 2.0
-		e.knowledge += 0.12
+		e.dayGDP += wage * 2.2
 		c.Energy = clamp(c.Energy-5, 0, 100)
 	}
 }
 
 func (e *Engine) executeWorkOfficeLocked(c *Citizen, techBonus, powerMult float64) {
-	off := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "office")
-	if off == nil {
-		e.wanderStepLocked(c)
+	hub := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "office")
+	if hub == nil {
+		hub = e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "guild_hall")
+	}
+	if hub == nil {
+		e.townStrollLocked(c)
 		return
 	}
-	e.travelToLocked(c, float64(off.X), float64(off.Y), 0.8, "Business Center")
-	if c.VehicleID == 0 && math.Hypot(c.X-float64(off.X), c.Y-float64(off.Y)) < 2.5 {
-		output := (6.4 + c.Traits.Ambition*3.8) * techBonus * powerMult
-		c.Wealth += output * 0.95
-		e.dayGDP += output * 3.4
+	c.GoalLabel = "Working at " + hub.DisplayName()
+	e.travelToLocked(c, float64(hub.X), float64(hub.Y), 0.82, hub.DisplayName())
+	if c.VehicleID == 0 && math.Hypot(c.X-float64(hub.X), c.Y-float64(hub.Y)) < 2.5 {
+		e.enterBuildingLocked(c, hub, "Working at "+hub.DisplayName())
+		wage := (6.0 + c.Traits.Ambition*3.5) * techBonus * powerMult
+		if hub.Kind == "guild_hall" {
+			wage *= 0.85
+		}
+		c.Wealth += wage
+		e.dayGDP += wage * 2.6
 		c.Energy = clamp(c.Energy-4, 0, 100)
 	}
 }
 
-func (e *Engine) executeTradeLocked(c *Citizen, techBonus float64) {
-	markets := e.countBuildingsLocked("market", c.IslandID)
-	marketMult := 1.0 + math.Min(1.2, float64(markets)*0.35)
+func (e *Engine) executeWorkGasLocked(c *Citizen, techBonus, powerMult float64) {
+	st := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "gas_station")
+	if st == nil {
+		e.townStrollLocked(c)
+		return
+	}
+	e.travelToLocked(c, float64(st.X), float64(st.Y), 0.8, "Gas Station")
+	if c.VehicleID == 0 && math.Hypot(c.X-float64(st.X), c.Y-float64(st.Y)) < 2.5 {
+		e.enterBuildingLocked(c, st, "Running Gas Station")
+		crude := e.crudeByIsland[c.IslandID]
+		if crude > 0.2 {
+			refined := math.Min(crude, (4.6+c.Traits.WorkEthic*2.6)*techBonus*powerMult)
+			e.crudeByIsland[c.IslandID] -= refined
+			e.fuelByIsland[c.IslandID] = math.Min(500, e.fuelByIsland[c.IslandID]+refined*1.35)
+			wage := refined * 1.3
+			c.Wealth += wage
+			e.dayGDP += refined * 3.0
+		} else {
+			c.Wealth += 2.0
+		}
+		c.Energy = clamp(c.Energy-4, 0, 100)
+	}
+}
 
-	var rich, needy *Citizen
+func (e *Engine) travelToLocked(c *Citizen, tx, ty, walkStep float64, destLabel string) {
+	if c.VehicleID > 0 {
+		return
+	}
+	if c.Indoors && math.Hypot(tx-c.X, ty-c.Y) >= 2.0 {
+		e.leaveBuildingLocked(c)
+	}
+	if math.Hypot(tx-c.X, ty-c.Y) >= 5.5 && (c.Food >= 32 || c.FoodStock >= 1) &&
+		(e.hasTechLocked("wheel") || e.hasTechLocked("combustion")) {
+		if e.dispatchVehicleTripLocked(c, tx, ty, destLabel) {
+			return
+		}
+	}
+	e.walkTowardLocked(c, tx, ty, walkStep)
+}
+
+func (e *Engine) walkTowardLocked(c *Citizen, tx, ty, step float64) {
+	if c.Indoors && math.Hypot(tx-c.X, ty-c.Y) >= 2.0 {
+		e.leaveBuildingLocked(c)
+	}
+	destIX, destIY := int(math.Round(tx)), int(math.Round(ty))
+	dist := math.Hypot(tx-c.X, ty-c.Y)
+
+	if len(c.WalkPath) > 0 && math.Hypot(float64(destIX-c.WalkDestX), float64(destIY-c.WalkDestY)) > 2.5 {
+		c.WalkPath = nil
+		c.WalkPathIdx = 0
+	}
+
+	if len(c.WalkPath) == 0 && dist >= 4.5 && e.islandHasRoadsLocked(c.IslandID) {
+		srx, sry, okS := e.findNearestRoadTileLocked(c.X, c.Y, c.IslandID, 4.0)
+		erx, ery, okE := e.findNearestRoadTileLocked(tx, ty, c.IslandID, 4.0)
+		if okS && okE && (srx != erx || sry != ery) {
+			if rp := e.findRoadPathLocked(srx, sry, erx, ery, c.IslandID); len(rp) >= 3 {
+				c.WalkPath = rp
+				c.WalkPathIdx = 0
+				c.WalkDestX = destIX
+				c.WalkDestY = destIY
+			}
+		}
+	}
+
+	if len(c.WalkPath) > 0 && c.WalkPathIdx < len(c.WalkPath) {
+		wx := float64(c.WalkPath[c.WalkPathIdx][0])
+		wy := float64(c.WalkPath[c.WalkPathIdx][1])
+		e.stepAvoidingBuildingsLocked(c, wx, wy, step, destIX, destIY)
+		if math.Hypot(c.X-wx, c.Y-wy) < 0.85 {
+			c.WalkPathIdx++
+			if c.WalkPathIdx >= len(c.WalkPath) {
+				c.WalkPath = nil
+				c.WalkPathIdx = 0
+			}
+		}
+		return
+	}
+
+	e.stepAvoidingBuildingsLocked(c, tx, ty, step, destIX, destIY)
+}
+
+func (e *Engine) wanderStepLocked(c *Citizen) {
+	e.townStrollLocked(c)
+}
+
+func (e *Engine) socializeAndCourtLocked(c *Citizen) {
+	wantPartner := c.SpouseID == 0 && c.AgeYears() >= 18 && c.AgeYears() <= 50
+	var target, partner *Citizen
+	bestDist, partnerScore := 24.0, 26.0
+
 	for _, other := range e.citizens {
-		if other.ID == c.ID || other.IslandID != c.IslandID || other.VehicleID > 0 {
+		if other.ID == c.ID || other.Health <= 0 || other.IslandID != c.IslandID ||
+			other.OnBoat || other.JailedDays > 0 || other.VehicleID > 0 {
 			continue
 		}
-		if other.FoodStock > 20 && (rich == nil || other.FoodStock > rich.FoodStock) {
-			rich = other
+		d := math.Hypot(c.X-other.X, c.Y-other.Y)
+		relation := c.Mind.Relationships[other.ID].Affinity
+		if relation <= -30 || d > 30 {
+			continue
 		}
-		if other.FoodStock < 6 && (needy == nil || other.FoodStock < needy.FoodStock) {
-			needy = other
+		score := d - float64(relation)*0.11
+		if score < bestDist {
+			target, bestDist = other, score
+		}
+		if wantPartner && other.SpouseID == 0 && c.Sex != other.Sex &&
+			other.AgeYears() >= 18 && other.AgeYears() <= 50 && !areCloseKin(c, other) &&
+			other.Mind.Relationships[c.ID].Affinity > -25 {
+			score += math.Abs(float64(c.AgeYears()-other.AgeYears())) * 0.65
+			if score < partnerScore {
+				partner, partnerScore = other, score
+			}
+		}
+	}
+	if partner != nil {
+		target = partner
+	}
+
+	// Rotate citizens cleanly across unlocked entertainment & gathering venues.
+	if target == nil || (!wantPartner && e.rng.Float64() < 0.45) {
+		var venues []*Building
+		for _, b := range e.buildings {
+			if b.IslandID != c.IslandID || b.OnFire {
+				continue
+			}
+			if isEntertainmentKind(b.Kind) || b.Kind == "campfire" || b.Kind == "market" || b.Kind == "city_hall" || b.Kind == "shrine" {
+				venues = append(venues, b)
+			}
+		}
+		if len(venues) > 0 {
+			hub := venues[(c.ID+int(e.tick/15))%len(venues)]
+			c.GoalLabel = "Visiting " + hub.DisplayName()
+			e.travelToLocked(c, float64(hub.X), float64(hub.Y), 0.72, hub.DisplayName())
+			if c.VehicleID == 0 && math.Hypot(c.X-float64(hub.X), c.Y-float64(hub.Y)) < 2.2 {
+				boost := 1.6
+				if hub.Kind == "stadium" || hub.Kind == "theater" || hub.Kind == "mall" {
+					boost = 3.2
+				} else if hub.Kind == "tavern" || hub.Kind == "park" {
+					boost = 2.4
+				}
+				c.Happiness = clamp(c.Happiness+boost, 0, 100)
+			}
+			return
+		}
+		if target == nil {
+			e.wanderStepLocked(c)
+			return
 		}
 	}
 
-	if rich != nil && needy != nil {
-		e.travelToLocked(c, needy.X, needy.Y, 0.85, "Delivery to "+needy.FirstName)
-		if c.VehicleID == 0 && math.Hypot(c.X-needy.X, c.Y-needy.Y) < 2.4 {
-			rich.FoodStock -= 4.0
-			rich.Wealth += 3.5 * marketMult
-			needy.FoodStock += 3.2
-			needy.Wealth = math.Max(0, needy.Wealth-2.5)
-			profit := (2.6 + c.Traits.Ambition*2.4) * techBonus * marketMult
-			c.Wealth += profit
-			c.FoodStock += 0.8
-			e.dayGDP += (8.0 + profit) * marketMult
-		}
-		return
+	if partner == target {
+		c.GoalLabel = "Courting " + target.FirstName
+	} else {
+		c.GoalLabel = "Chatting with " + target.FirstName
 	}
 
-	if mkt := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "market"); mkt != nil {
-		e.travelToLocked(c, float64(mkt.X), float64(mkt.Y), 0.75, "Market")
-		if c.VehicleID == 0 && math.Hypot(c.X-float64(mkt.X), c.Y-float64(mkt.Y)) < 2.2 {
-			profit := (3.5 + c.Traits.Ambition*3.0) * techBonus * marketMult
-			c.Wealth += profit
-			e.dayGDP += profit * 2.2
+	e.walkTowardLocked(c, target.X, target.Y, 0.72)
+	if math.Hypot(c.X-target.X, c.Y-target.Y) < 2.0 {
+		c.Happiness = clamp(c.Happiness+1.2, 0, 100)
+		e.updateRelationshipLocked(c, target)
+
+		if c.ReligionID != target.ReligionID {
+			if c.ReligionID > 0 {
+				e.tryConvertCitizenLocked(c, target, 0.045)
+			} else if target.ReligionID > 0 {
+				e.tryConvertCitizenLocked(target, c, 0.045)
+			}
 		}
-		return
+
+		if partner == target && target.SpouseID == 0 && c.SpouseID == 0 &&
+			c.Health >= 45 && target.Health >= 45 {
+
+			compat := 1.0 - math.Abs(c.Traits.Morality-target.Traits.Morality)*0.4 -
+				math.Abs(c.Traits.Faith-target.Traits.Faith)*0.25
+			if c.ReligionID > 0 && c.ReligionID == target.ReligionID {
+				compat += 0.12
+			}
+			initiate := 0.48 * compat * (0.62 + c.Traits.Social*0.55)
+			accept := clamp(0.45+target.Traits.Social*0.22+target.Genome.FamilyDrive*0.20+
+				float64(target.Mind.Relationships[c.ID].Affinity)/215, 0.10, 0.96)
+			if c.Mind.roll() < initiate && target.Mind.roll() < accept {
+				c.SpouseID = target.ID
+				target.SpouseID = c.ID
+				c.AddLog(e.year, fmt.Sprintf("Married %s", target.FullName()))
+				target.AddLog(e.year, fmt.Sprintf("Married %s", c.FullName()))
+				c.ClearGoal()
+				target.ClearGoal()
+				if c.HomeID > 0 && target.HomeID == 0 {
+					if hut := e.buildingByID[c.HomeID]; hut != nil && len(hut.Occupants) < hut.Capacity() {
+						e.assignHomeLocked(target, hut)
+					}
+				} else if target.HomeID > 0 && c.HomeID == 0 {
+					if hut := e.buildingByID[target.HomeID]; hut != nil && len(hut.Occupants) < hut.Capacity() {
+						e.assignHomeLocked(c, hut)
+					}
+				}
+			}
+		}
 	}
-	e.wanderStepLocked(c)
 }
 
 func (e *Engine) executePatrolLocked(c *Citizen, demand IslandDemand) {
@@ -1707,10 +2372,10 @@ func (e *Engine) executePatrolLocked(c *Citizen, demand IslandDemand) {
 	var suspect *Citizen
 	bestDist := patrolRange
 	for _, other := range e.citizens {
-		if other.ID == c.ID || other.IslandID != c.IslandID || other.JailedDays > 0 || other.VehicleID > 0 {
+		if other.ID == c.ID || other.IslandID != c.IslandID || other.JailedDays > 0 || other.VehicleID > 0 || other.OnBoat {
 			continue
 		}
-		if other.Profession != ProfCriminal && other.Action != ActSteal {
+		if other.Profession != ProfCriminal && other.Action != ActSteal && other.Action != ActAttack {
 			continue
 		}
 		d := math.Hypot(c.X-other.X, c.Y-other.Y)
@@ -1721,7 +2386,7 @@ func (e *Engine) executePatrolLocked(c *Citizen, demand IslandDemand) {
 	}
 
 	if suspect == nil {
-		if st := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "police"); st != nil && math.Hypot(c.X-float64(st.X), c.Y-float64(st.Y)) > 9 {
+		if st := e.assignedFacilityLocked(c, "police"); st != nil && math.Hypot(c.X-float64(st.X), c.Y-float64(st.Y)) > 9 {
 			e.travelToLocked(c, float64(st.X), float64(st.Y), 0.65, "Police Station")
 		} else {
 			e.wanderStepLocked(c)
@@ -1747,30 +2412,19 @@ func (e *Engine) executePatrolLocked(c *Citizen, demand IslandDemand) {
 	}
 }
 
-func (e *Engine) executeAttendSchoolLocked(c *Citizen) {
-	school := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "school")
-	if school == nil {
-		e.wanderStepLocked(c)
-		return
-	}
-	moveToward(e.world, c, float64(school.X), float64(school.Y), 0.7)
-	if math.Hypot(c.X-float64(school.X), c.Y-float64(school.Y)) < 2.5 {
-		c.Education = clamp(c.Education+1.6, 0, 100)
-		e.knowledge += 0.08
-		c.Energy = clamp(c.Energy-2, 0, 100)
-	}
-}
-
 func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 	switch c.BuildProject {
+	case ProjectFortification:
+		e.finishFortificationLocked(c, e.fortificationLocked(c.IslandID), rx, ry, techBonus)
+	case ProjectWildlifeProtection:
+		e.executeWildlifeProtectionLocked(c, rx, ry, techBonus)
 	case ProjectUpgrade:
-		maxLvl := e.era + 1
 		var target *Building
-		if b := e.buildingByID[c.HomeID]; b != nil && b.Kind == "hut" && b.IslandID == c.IslandID && b.Level < maxLvl {
+		if b := e.buildingByID[c.HomeID]; b != nil && b.Kind == "hut" && b.IslandID == c.IslandID && b.Level < e.maxHomeLevelAtLocked(b.X, b.Y, b.IslandID) {
 			target = b
 		} else {
 			for _, b := range e.buildings {
-				if b.Kind == "hut" && b.IslandID == c.IslandID && b.Level < maxLvl {
+				if b.Kind == "hut" && b.IslandID == c.IslandID && b.Level < e.maxHomeLevelAtLocked(b.X, b.Y, b.IslandID) {
 					target = b
 					break
 				}
@@ -1795,8 +2449,8 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 			return
 		}
 
-		moveToward(e.world, c, float64(target.X), float64(target.Y), 0.78)
-		if math.Hypot(c.X-float64(target.X), c.Y-float64(target.Y)) < 1.4 {
+		e.walkTowardLocked(c, float64(target.X), float64(target.Y), 0.78)
+		if math.Hypot(c.X-float64(target.X), c.Y-float64(target.Y)) < 1.5 {
 			c.StoneStock -= stoneNeeded
 			if c.Wealth >= wealthNeeded*0.5 {
 				c.Wealth -= wealthNeeded * 0.5
@@ -1806,17 +2460,56 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 			c.ClearGoal()
 			e.dayGDP += 40 * float64(target.Level)
 			c.Wealth += 10 * float64(target.Level)
+			e.recordResearchEvidenceLocked(c, "build", 0.45)
 			c.AddLog(e.year, fmt.Sprintf("Upgraded building to %s", target.DisplayName()))
 			if target.Level == 4 {
 				if _, done := e.milestones["first_tower"]; !done {
 					e.milestones["first_tower"] = e.year
-					e.addChronicleLocked("economy", fmt.Sprintf("%s raised the first Modern High-Rise Tower!", c.FullName()))
+					e.addChronicleLocked("economy", fmt.Sprintf("%s raised the first Downtown High-Rise Tower!", c.FullName()))
 				}
 			}
 			e.fillNewHomeLocked(target, nil)
 		}
 
+	case ProjectUpgradeFarm:
+		maxFarmLvl := e.maxFarmLevelLocked()
+		var target *Building
+		for _, b := range e.buildings {
+			if b.Kind == "farm" && b.IslandID == c.IslandID && b.Level < maxFarmLvl {
+				if target == nil || b.Level < target.Level {
+					target = b
+				}
+			}
+		}
+		if target == nil {
+			c.BuildProject = ProjectNone
+			c.ClearGoal()
+			return
+		}
+
+		c.GoalLabel = fmt.Sprintf("Upgrading %s", target.DisplayName())
+		woodNeed := float64(target.Level) * 6.0
+		if !e.ensureWoodLocked(c, rx, ry, woodNeed, techBonus) {
+			return
+		}
+		e.walkTowardLocked(c, float64(target.X), float64(target.Y), 0.78)
+		if math.Hypot(c.X-float64(target.X), c.Y-float64(target.Y)) < 1.6 {
+			c.WoodStock -= woodNeed
+			target.Level++
+			c.BuildProject = ProjectNone
+			c.ClearGoal()
+			c.Wealth += 14 * float64(target.Level)
+			e.dayGDP += 38 * float64(target.Level)
+			e.recordResearchEvidenceLocked(c, "farm", 0.35)
+			c.AddLog(e.year, fmt.Sprintf("Modernized farm into %s", target.DisplayName()))
+		}
+
 	case ProjectHouse:
+		if !e.needsNewHomeLocked(c.IslandID) {
+			c.BuildProject = ProjectNone
+			c.ClearGoal()
+			return
+		}
 		c.GoalLabel = "Building new home"
 		if !e.ensureWoodLocked(c, rx, ry, HutWoodCost, techBonus) {
 			c.GoalLabel = "Gathering timber for home"
@@ -1828,11 +2521,11 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 			c.ClearGoal()
 			return
 		}
-		moveToward(e.world, c, float64(bx), float64(by), 0.78)
-		if math.Hypot(c.X-float64(bx), c.Y-float64(by)) < 1.3 {
+		e.walkTowardLocked(c, float64(bx), float64(by), 0.78)
+		if math.Hypot(c.X-float64(bx), c.Y-float64(by)) < 1.5 {
 			c.WoodStock -= HutWoodCost
 			startLvl := 1
-			if e.era >= EraIndustrial {
+			if e.hasTechLocked("masonry") {
 				startLvl = 2
 			}
 			hut := e.createBuildingLocked("hut", startLvl, bx, by, c.IslandID)
@@ -1840,7 +2533,8 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 			c.ClearGoal()
 			c.Wealth += 12
 			e.dayGDP += 35
-			c.AddLog(e.year, fmt.Sprintf("Built a residence at (%d,%d)", bx, by))
+			e.recordResearchEvidenceLocked(c, "build", 0.35)
+			c.AddLog(e.year, fmt.Sprintf("Built a %s at (%d,%d)", hut.DisplayName(), bx, by))
 			if _, done := e.milestones["first_hut"]; !done {
 				e.milestones["first_hut"] = e.year
 				e.addChronicleLocked("society", fmt.Sprintf("%s built the first shelter on the island.", c.FullName()))
@@ -1848,13 +2542,23 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 			e.fillNewHomeLocked(hut, c)
 		}
 
-	case ProjectCityHall, ProjectSchool, ProjectHospital, ProjectPolice, ProjectFireStation,
-		ProjectFactory, ProjectPower, ProjectOffice, ProjectPark, ProjectMarket, ProjectDock,
-		ProjectOilRig, ProjectGasStation:
-		kind, cat, woodCost, gdpVal := civicProjectSpec(c.BuildProject)
-		c.GoalLabel = "Constructing " + (&Building{Kind: kind}).DisplayName()
+	case ProjectNone, ProjectShrine:
+		e.wanderStepLocked(c)
+
+	default:
+		_, cat, woodCost, gdpVal := civicProjectSpec(c.BuildProject)
+		kind := projectBuildingKind(c.BuildProject)
+		startLvl := 1
+		if kind == "farm" {
+			startLvl = e.maxFarmLevelLocked()
+			if startLvl < 1 {
+				startLvl = 1
+			}
+		}
+		label := buildingDisplayName(kind, startLvl)
+		c.GoalLabel = "Constructing " + label
 		if !e.ensureWoodLocked(c, rx, ry, woodCost, techBonus) {
-			c.GoalLabel = "Gathering timber for " + (&Building{Kind: kind}).DisplayName()
+			c.GoalLabel = "Gathering timber for " + label
 			return
 		}
 		bx, by, ok := e.findBuildSiteLocked(rx, ry, c.IslandID, kind)
@@ -1863,99 +2567,73 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 			c.ClearGoal()
 			return
 		}
-		moveToward(e.world, c, float64(bx), float64(by), 0.8)
-		if math.Hypot(c.X-float64(bx), c.Y-float64(by)) < 1.4 {
+		e.walkTowardLocked(c, float64(bx), float64(by), 0.8)
+		if math.Hypot(c.X-float64(bx), c.Y-float64(by)) < 1.5 {
 			c.WoodStock -= woodCost
-			b := e.createBuildingLocked(kind, 1, bx, by, c.IslandID)
+			b := e.createBuildingLocked(kind, startLvl, bx, by, c.IslandID)
 			c.BuildProject = ProjectNone
 			c.ClearGoal()
 			c.Wealth += 24
 			e.dayGDP += gdpVal
+			e.recordResearchEvidenceLocked(c, "build", 0.55)
 			c.AddLog(e.year, fmt.Sprintf("Constructed a %s", b.DisplayName()))
 			e.addChronicleLocked(cat, fmt.Sprintf("%s built a %s on Island #%d.", c.FullName(), b.DisplayName(), c.IslandID))
-		}
-
-	default:
-		e.wanderStepLocked(c)
-	}
-}
-
-func civicProjectSpec(p BuildProject) (kind, chronCat string, woodCost, gdpVal float64) {
-	switch p {
-	case ProjectCityHall:
-		return "city_hall", "society", 24, 90
-	case ProjectSchool:
-		return "school", "society", 20, 75
-	case ProjectHospital:
-		return "hospital", "society", 22, 85
-	case ProjectPolice:
-		return "police", "society", 20, 70
-	case ProjectFireStation:
-		return "fire_station", "society", 20, 70
-	case ProjectDock:
-		return "dock", "colony", 22, 85
-	case ProjectOilRig:
-		return "oil_rig", "economy", 24, 125
-	case ProjectGasStation:
-		return "gas_station", "economy", 22, 115
-	case ProjectFactory:
-		return "factory", "economy", 24, 110
-	case ProjectPower:
-		return "power", "economy", 26, 130
-	case ProjectOffice:
-		return "office", "economy", 26, 140
-	case ProjectPark:
-		return "park", "society", 12, 45
-	default:
-		return "market", "economy", 18, 60
-	}
-}
-
-func (e *Engine) ensureWoodLocked(c *Citizen, rx, ry int, needed, techBonus float64) bool {
-	if c.WoodStock >= needed {
-		return true
-	}
-	tx, ty, ok := e.findNearbyTile(rx, ry, 24, c.IslandID, func(t *world.Tile) bool {
-		return t.Biome >= world.BiomePlains && t.Biome <= world.BiomeHills && t.Wood >= 4
-	})
-	if ok {
-		moveToward(e.world, c, float64(tx), float64(ty), 0.78)
-		if math.Hypot(c.X-float64(tx), c.Y-float64(ty)) < 1.3 {
-			t := e.world.At(tx, ty)
-			chop := math.Min(t.Wood, (3.8+c.Traits.WorkEthic*2.0)*techBonus)
-			t.Wood -= chop
-			c.WoodStock += chop
-			e.dayGDP += chop * 1.1
-			c.Energy = clamp(c.Energy-5, 0, 100)
+			if isResidentialKind(b.Kind) {
+				e.fillNewHomeLocked(b, nil)
+			}
 		}
 	}
-	return false
 }
 
-func (e *Engine) gatherStoneLocked(c *Citizen, rx, ry int, techBonus float64) bool {
-	tx, ty, ok := e.findNearbyTile(rx, ry, 55, c.IslandID, func(t *world.Tile) bool {
-		return (t.Biome == world.BiomeHills || t.Biome == world.BiomeMountain) && t.Stone >= 3
-	})
-	if !ok {
-		return false
+func (e *Engine) needsNewHomeLocked(island int) bool {
+	homeless, vacant := 0, 0
+	for _, c := range e.citizens {
+		if c.IslandID == island && c.HomeID == 0 && !c.OnBoat && c.JailedDays == 0 {
+			homeless++
+		}
 	}
-	moveToward(e.world, c, float64(tx), float64(ty), 0.78)
-	if math.Hypot(c.X-float64(tx), c.Y-float64(ty)) < 1.4 {
-		t := e.world.At(tx, ty)
-		mine := math.Min(t.Stone, (3.0+c.Traits.WorkEthic*2.0)*techBonus)
-		t.Stone -= mine
-		c.StoneStock += mine
-		e.dayGDP += mine * 1.4
-		c.Energy = clamp(c.Energy-6, 0, 100)
+	for _, b := range e.buildings {
+		if b.IslandID == island && isResidentialKind(b.Kind) && !b.OnFire {
+			vacant += max(0, b.Capacity()-len(b.Occupants))
+		}
 	}
-	return true
+	return homeless > vacant
+}
+
+func (e *Engine) assignHomelessCitizensLocked() {
+	for _, c := range e.citizens {
+		if home := e.buildingByID[c.HomeID]; home != nil && (home.IslandID != c.IslandID || home.OnFire) {
+			e.vacateHomeLocked(c)
+		}
+		if c.HomeID > 0 || c.OnBoat || c.JailedDays > 0 {
+			continue
+		}
+		var best *Building
+		bestDist := 1e9
+		for _, b := range e.buildings {
+			if !isResidentialKind(b.Kind) || b.IslandID != c.IslandID || b.OnFire {
+				continue
+			}
+			if len(b.Occupants) >= b.Capacity() {
+				continue
+			}
+			d := math.Hypot(c.X-float64(b.X), c.Y-float64(b.Y))
+			if d < bestDist {
+				bestDist = d
+				best = b
+			}
+		}
+		if best != nil {
+			e.assignHomeLocked(c, best)
+		}
+	}
 }
 
 func (e *Engine) executeStealLocked(c *Citizen) {
 	var target *Citizen
 	bestScore := -1e9
 	for _, other := range e.citizens {
-		if other.ID == c.ID || other.IslandID != c.IslandID || other.Profession == ProfGuard || other.JailedDays > 0 {
+		if other.ID == c.ID || other.IslandID != c.IslandID || other.Profession == ProfGuard || other.JailedDays > 0 || other.OnBoat || other.VehicleID > 0 {
 			continue
 		}
 		if other.Wealth < 8 && other.FoodStock < 6 {
@@ -1976,8 +2654,8 @@ func (e *Engine) executeStealLocked(c *Citizen) {
 		return
 	}
 
-	moveToward(e.world, c, target.X, target.Y, 0.85)
-	if math.Hypot(c.X-target.X, c.Y-target.Y) < 1.5 {
+	e.walkTowardLocked(c, target.X, target.Y, 0.85)
+	if math.Hypot(c.X-target.X, c.Y-target.Y) < 1.6 {
 		loot := math.Min(target.Wealth, 6+e.rng.Float64()*10)
 		foodLoot := math.Min(target.FoodStock, 3)
 		target.Wealth -= loot
@@ -1986,10 +2664,12 @@ func (e *Engine) executeStealLocked(c *Citizen) {
 		c.Wealth += loot
 		c.FoodStock += foodLoot
 		e.dayCrimes++
+		e.crimeByIsland[c.IslandID] += 12.0
 		e.notifyAnomaliesLocked(WorldEvent{Kind: "crime", CitizenID: c.ID, IslandID: c.IslandID})
 		c.Traits.Morality = clamp(c.Traits.Morality-0.015, 0.02, 0.98)
 		c.AddLog(e.year, fmt.Sprintf("Stole %.0f coins from %s", loot, target.FirstName))
 		target.AddLog(e.year, fmt.Sprintf("Robbed by %s", c.FirstName))
+		target.Mind.remember(c.ID, -31, e.tick)
 	}
 }
 
@@ -2000,336 +2680,201 @@ func (e *Engine) executePreachLocked(
 	resCount func(int, BuildProject) int,
 	incRes func(int, BuildProject),
 ) {
-	wantsShrine := c.BuildProject == ProjectShrine || (demand.ShrineNeed-resCount(c.IslandID, ProjectShrine)) > 0
-	if wantsShrine {
-		if c.BuildProject != ProjectShrine {
-			c.BuildProject = ProjectShrine
-			incRes(c.IslandID, ProjectShrine)
+	e.executeReligionPreachLocked(c, rx, ry, demand, resCount, incRes)
+}
+
+func (e *Engine) ensureWoodLocked(c *Citizen, rx, ry int, needed, techBonus float64) bool {
+	if c.WoodStock >= needed {
+		return true
+	}
+	if depot := e.woodByIsland[c.IslandID]; depot > 0 {
+		take := math.Min(needed-c.WoodStock, depot)
+		e.woodByIsland[c.IslandID] -= take
+		c.WoodStock += take
+		if c.WoodStock >= needed {
+			return true
 		}
-		if !e.ensureWoodLocked(c, rx, ry, 14, 1.0) {
-			return
-		}
-		bx, by, ok := e.findBuildSiteLocked(rx, ry, c.IslandID, "shrine")
-		if ok {
-			moveToward(e.world, c, float64(bx), float64(by), 0.72)
-			if math.Hypot(c.X-float64(bx), c.Y-float64(by)) < 1.3 {
-				c.WoodStock -= 14
-				e.createBuildingLocked("shrine", 1, bx, by, c.IslandID)
-				c.BuildProject = ProjectNone
-				e.dayGDP += 40
-				c.AddLog(e.year, "Founded a Shrine")
-				e.addChronicleLocked("faith", fmt.Sprintf("%s erected a Shrine on Island #%d.", c.FullName(), c.IslandID))
-				return
+	}
+
+	tx, ty, ok := e.findNearbyTile(rx, ry, 28, c.IslandID, func(t *world.Tile) bool {
+		return t.Biome >= world.BiomePlains && t.Biome <= world.BiomeHills && t.Wood >= 4
+	})
+	if ok {
+		e.walkTowardLocked(c, float64(tx), float64(ty), 0.78)
+		if math.Hypot(c.X-float64(tx), c.Y-float64(ty)) < 1.5 {
+			t := e.world.At(tx, ty)
+			chop := math.Min(t.Wood, (4.4+c.Traits.WorkEthic*2.2)*techBonus)
+			t.Wood -= chop
+			c.WoodStock += chop
+			if c.WoodStock > needed+10 {
+				surplus := c.WoodStock - (needed + 4)
+				c.WoodStock -= surplus
+				e.woodByIsland[c.IslandID] = math.Min(400, e.woodByIsland[c.IslandID]+surplus)
 			}
-			return
+			e.dayGDP += chop * 1.1
+			c.Energy = clamp(c.Energy-5, 0, 100)
+			e.recordResearchEvidenceLocked(c, "wood_stone", 0.0028)
+		}
+	}
+	return false
+}
+
+func (e *Engine) gatherStoneLocked(c *Citizen, rx, ry int, techBonus float64) bool {
+	if depot := e.stoneByIsland[c.IslandID]; depot >= 6 {
+		take := math.Min(12.0, depot)
+		e.stoneByIsland[c.IslandID] -= take
+		c.StoneStock += take
+		return true
+	}
+
+	tx, ty, ok := e.findNearbyTile(rx, ry, 55, c.IslandID, func(t *world.Tile) bool {
+		return (t.Biome == world.BiomeHills || t.Biome == world.BiomeMountain) && t.Stone >= 3
+	})
+	if !ok {
+		return false
+	}
+	e.walkTowardLocked(c, float64(tx), float64(ty), 0.78)
+	if math.Hypot(c.X-float64(tx), c.Y-float64(ty)) < 1.5 {
+		t := e.world.At(tx, ty)
+		mine := math.Min(t.Stone, (3.4+c.Traits.WorkEthic*2.0)*techBonus)
+		t.Stone -= mine
+		c.StoneStock += mine
+		e.stoneByIsland[c.IslandID] = math.Min(400, e.stoneByIsland[c.IslandID]+mine*0.4)
+		e.dayGDP += mine * 1.4
+		c.Energy = clamp(c.Energy-6, 0, 100)
+		e.recordResearchEvidenceLocked(c, "wood_stone", 0.0036)
+	}
+	return true
+}
+
+func (e *Engine) handleDeathCleanupLocked(id int) {
+	c := e.citizenByID[id]
+	if c == nil {
+		return
+	}
+	e.onCitizenDeathTechDecayLocked(c)
+	e.detachVehicleLocked(c)
+	e.totalDeaths++
+	e.dayDeaths++
+	if c.IslandID > 0 {
+		e.pendingBurials[c.IslandID]++
+	}
+	e.deathAges = append(e.deathAges, float64(c.AgeDays)/float64(DaysPerYear))
+	if len(e.deathAges) > MaxDeathAgeWindow {
+		e.deathAges = e.deathAges[len(e.deathAges)-MaxDeathAgeWindow:]
+	}
+	if c.AgeYears() >= 75 && e.year-e.milestones["elder"] >= 10 {
+		e.milestones["elder"] = e.year
+		e.addChronicleLocked("society", fmt.Sprintf("Elder %s passed away at age %d.", c.FullName(), c.AgeYears()))
+	}
+
+	delete(e.citizenByID, id)
+
+	if c.Wealth > 0 {
+		if sp := e.citizenByID[c.SpouseID]; sp != nil {
+			sp.Wealth += c.Wealth
+		} else {
+			for _, cid := range c.ChildrenIDs {
+				if kid := e.citizenByID[cid]; kid != nil {
+					kid.Wealth += c.Wealth
+					break
+				}
+			}
+		}
+	}
+
+	if c.SpouseID > 0 {
+		if sp := e.citizenByID[c.SpouseID]; sp != nil {
+			sp.SpouseID = 0
+			sp.AddLog(e.year, fmt.Sprintf("Widowed after %s passed away", c.FirstName))
+		}
+	}
+	e.vacateHomeLocked(c)
+}
+
+func (e *Engine) stepFuelEconomyLocked(demands map[int]IslandDemand) {
+	for isl, d := range demands {
+		if d.Population == 0 {
+			continue
+		}
+		woodGain := 0.8 + float64(d.FactoryCount)*0.8
+		stoneGain := 0.4 + float64(d.FactoryCount)*0.5
+		e.woodByIsland[isl] = math.Min(400, e.woodByIsland[isl]+woodGain)
+		e.stoneByIsland[isl] = math.Min(400, e.stoneByIsland[isl]+stoneGain)
+	}
+
+	if !e.hasTechLocked("oil_drilling") && !e.hasTechLocked("combustion") {
+		return
+	}
+
+	if e.tick%5 == 0 {
+		for i := range e.world.Tiles {
+			t := &e.world.Tiles[i]
+			if t.MaxOil > 0 && t.Oil < t.MaxOil {
+				t.Oil = math.Min(t.MaxOil, t.Oil+1.4)
+			}
 		}
 	}
 
 	for _, b := range e.buildings {
-		if b.Kind == "shrine" && b.IslandID == c.IslandID {
-			moveToward(e.world, c, float64(b.X), float64(b.Y), 0.65)
-			break
-		}
-	}
-
-	converted := 0
-	for _, other := range e.citizens {
-		if other.ID == c.ID || other.IslandID != c.IslandID {
+		if b.Kind != "oil_rig" || b.OnFire {
 			continue
 		}
-		if math.Hypot(c.X-other.X, c.Y-other.Y) < 6.0 {
-			other.Traits.Faith = clamp(other.Traits.Faith+0.006, 0.03, 0.98)
-			other.Happiness = clamp(other.Happiness+2.5, 0, 100)
-			if other.Wealth > 4 && e.rng.Float64() < 0.15 {
-				other.Wealth -= 1.0
-				c.Wealth += 1.0
-				e.dayGDP += 1.0
-			}
-			converted++
-			if converted >= 6 {
-				break
-			}
+		pumped := e.pumpOilFieldLocked(b, 2.4)
+		if pumped <= 0 {
+			continue
 		}
+		e.crudeByIsland[b.IslandID] = math.Min(600, e.crudeByIsland[b.IslandID]+pumped)
+		e.dayGDP += pumped * 1.8
+	}
+
+	for _, b := range e.buildings {
+		if b.Kind != "gas_station" || b.OnFire {
+			continue
+		}
+		crude := e.crudeByIsland[b.IslandID]
+		if crude <= 0.1 {
+			continue
+		}
+		take := math.Min(crude, 3.2)
+		e.crudeByIsland[b.IslandID] -= take
+		e.fuelByIsland[b.IslandID] = math.Min(500, e.fuelByIsland[b.IslandID]+take*1.3)
+		e.dayGDP += take * 2.2
 	}
 }
 
-func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
-	if !c.OnBoat {
-		// Dock-organized expeditions are already outfitted; solo explorers gather wood first.
-		if c.ExpeditionID == 0 && c.WoodStock < BoatWoodCost && c.Wealth < 18 {
-			c.GoalLabel = "Gathering timber for boat"
-			e.ensureWoodLocked(c, rx, ry, BoatWoodCost, 1.0)
-			return
-		}
-
-		// Embark from the island's Coastal Dock when available, otherwise nearest coastline.
-		var cx, cy int
-		ok := false
-		if dock := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "dock"); dock != nil {
-			cx, cy, ok = dock.X, dock.Y, true
-			c.GoalLabel = "Boarding vessel at Coastal Dock"
-		} else {
-			cx, cy, ok = e.world.FindCoastNear(rx, ry, c.IslandID)
-			c.GoalLabel = "Heading to shore to set sail"
-		}
-		if !ok {
-			c.ExpeditionID = 0
-			c.ClearGoal()
-			return
-		}
-
-		moveToward(e.world, c, float64(cx), float64(cy), 0.9)
-		if math.Hypot(c.X-float64(cx), c.Y-float64(cy)) < 1.8 {
-			if !c.HasTarget {
-				tx, ty, hasTarget := e.world.FindExploreTarget(e.rng, c.IslandID)
-				if !hasTarget {
-					c.ExpeditionID = 0
-					c.ClearGoal()
-					return
-				}
-				c.HasTarget = true
-				c.TargetX = float64(tx)
-				c.TargetY = float64(ty)
-			}
-			if c.ExpeditionID == 0 {
-				if c.WoodStock >= BoatWoodCost {
-					c.WoodStock -= BoatWoodCost
-				} else {
-					c.Wealth -= 18
-				}
-			}
-			if wx, wy, waterOK := e.world.FindAdjacentWater(cx, cy); waterOK {
-				c.X = float64(wx)
-				c.Y = float64(wy)
-			}
-			c.OnBoat = true
+// ensureDryLandLocked guarantees no non-sailing citizen ever stands on ocean water
+// or walks on foot over an unbridged river tile.
+func (e *Engine) ensureDryLandLocked(c *Citizen) {
+	if c.OnBoat || c.VehicleID > 0 {
+		return
+	}
+	rx, ry := int(math.Round(c.X)), int(math.Round(c.Y))
+	t := e.world.At(rx, ry)
+	if t == nil {
+		return
+	}
+	if t.Biome == world.BiomeRiver {
+		c.RiverBoat = !t.HasBridge
+		return
+	}
+	if t.Biome <= world.BiomeShallowWater {
+		if lx, ly, ok := e.world.FindNearestLand(rx, ry, c.IslandID); ok {
+			c.X = float64(lx)
+			c.Y = float64(ly)
 			c.RiverBoat = false
-			if c.FoodStock < 20 {
-				c.FoodStock = 20
+			if lt := e.world.At(lx, ly); lt != nil && lt.IslandID > 0 {
+				c.IslandID = lt.IslandID
 			}
-			e.dayGDP += 25
-			c.GoalLabel = "Sailing across open sea"
-			c.AddLog(e.year, "Set sail into uncharted waters")
+		} else {
+			c.OnBoat = true
+			c.ReturningHome = true
+			c.HasTarget = false
+			c.SeaPath = nil
 		}
 		return
 	}
-
-	if !c.HasTarget {
-		tx, ty, ok := e.world.FindExploreTarget(e.rng, c.IslandID)
-		if !ok {
-			c.OnBoat = false
-			c.ExpeditionID = 0
-			c.ClearGoal()
-			return
-		}
-		c.HasTarget = true
-		c.TargetX = float64(tx)
-		c.TargetY = float64(ty)
-	}
-
-	c.GoalLabel = fmt.Sprintf("Sailing toward (%d,%d)", int(c.TargetX), int(c.TargetY))
-	speed := 1.55 + float64(e.era)*0.3
-	moveBoatToward(e.world, c, c.TargetX, c.TargetY, speed)
-
-	nx, ny := int(math.Round(c.X)), int(math.Round(c.Y))
-	if newly := e.world.RevealAround(nx, ny, 7); len(newly) > 0 {
-		e.pendingRevealed = append(e.pendingRevealed, newly...)
-		e.knowledge += float64(len(newly)) * 0.45
-	}
-
-	// If any sailor spots a foreign island, steer straight to its shore—and signal expedition mates!
-	for dy := -6; dy <= 6; dy++ {
-		for dx := -6; dx <= 6; dx++ {
-			t := e.world.At(nx+dx, ny+dy)
-			if t != nil && t.IslandID > 0 && t.IslandID != c.IslandID && e.world.IsBuildable(t.X, t.Y) {
-				c.TargetX = float64(t.X)
-				c.TargetY = float64(t.Y)
-				if c.ExpeditionID > 0 {
-					for _, mate := range e.citizens {
-						if mate.ExpeditionID == c.ExpeditionID && mate.IslandID == c.IslandID {
-							mate.TargetX = float64(t.X)
-							mate.TargetY = float64(t.Y)
-							mate.HasTarget = true
-						}
-					}
-				}
-				break
-			}
-		}
-	}
-
-	if curr := e.world.At(nx, ny); curr != nil && curr.IslandID > 0 && curr.IslandID != c.IslandID && e.world.IsBuildable(nx, ny) {
-		e.vacateHomeLocked(c)
-		c.OnBoat = false
-		c.RiverBoat = false
-		c.HasTarget = false
-		c.ExpeditionID = 0
-		c.ClearGoal()
-		c.IslandID = curr.IslandID
-		c.WoodStock += 24
-		c.FoodStock += 20
-		c.Wealth += 24
-		e.dayGDP += 55
-		c.AddLog(e.year, fmt.Sprintf("Settled on Outer Island #%d", curr.IslandID))
-		if !e.discoveredIslands[curr.IslandID] {
-			e.discoveredIslands[curr.IslandID] = true
-			e.seedStarterRoadsLocked(nx, ny, curr.IslandID)
-			e.addChronicleLocked("colony", fmt.Sprintf("%s's expedition discovered & colonized Outer Island #%d!", c.FullName(), curr.IslandID))
-			e.notifyAnomaliesLocked(WorldEvent{Kind: "colony_founded", CitizenID: c.ID, IslandID: curr.IslandID})
-		}
-		return
-	}
-
-	if math.Hypot(c.X-c.TargetX, c.Y-c.TargetY) < 1.8 {
-		c.HasTarget = false
-	}
-}
-
-func (e *Engine) socializeAndCourtLocked(c *Citizen) {
-	wantPartner := c.SpouseID == 0 && c.AgeYears() >= 18 && c.AgeYears() <= 50
-	var target *Citizen
-	bestDist := 26.0
-
-	for _, other := range e.citizens {
-		if other.ID == c.ID || other.IslandID != c.IslandID || other.OnBoat || other.JailedDays > 0 {
-			continue
-		}
-		d := math.Hypot(c.X-other.X, c.Y-other.Y)
-		if d > bestDist {
-			continue
-		}
-		isMatch := wantPartner && other.SpouseID == 0 &&
-			c.Sex != other.Sex &&
-			other.AgeYears() >= 18 && other.AgeYears() <= 50 &&
-			!areCloseKin(c, other)
-
-		if isMatch {
-			target = other
-			bestDist = d * 0.35
-		} else if target == nil && d < 14.0 {
-			target = other
-			bestDist = d
-		}
-	}
-
-	if target == nil {
-		// Head to a town social hub (Park, Market, or City Hall) so citizens mingle purposefully.
-		for _, kind := range []string{"park", "market", "city_hall"} {
-			if hub := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, kind); hub != nil {
-				c.GoalLabel = "Socializing at " + hub.DisplayName()
-				moveToward(e.world, c, float64(hub.X), float64(hub.Y), 0.7)
-				if math.Hypot(c.X-float64(hub.X), c.Y-float64(hub.Y)) < 2.2 {
-					c.Happiness = clamp(c.Happiness+1.5, 0, 100)
-				}
-				return
-			}
-		}
-		e.wanderStepLocked(c)
-		return
-	}
-
-	if wantPartner && target.SpouseID == 0 && c.Sex != target.Sex && !areCloseKin(c, target) {
-		c.GoalLabel = "Courting " + target.FirstName
-	} else {
-		c.GoalLabel = "Chatting with " + target.FirstName
-	}
-
-	moveToward(e.world, c, target.X, target.Y, 0.72)
-	if math.Hypot(c.X-target.X, c.Y-target.Y) < 2.0 {
-		c.Happiness = clamp(c.Happiness+1.2, 0, 100)
-		if wantPartner && target.SpouseID == 0 &&
-			c.Sex != target.Sex &&
-			target.AgeYears() >= 18 && target.AgeYears() <= 50 &&
-			!areCloseKin(c, target) {
-
-			compat := 1.0 - math.Abs(c.Traits.Morality-target.Traits.Morality)*0.4 -
-				math.Abs(c.Traits.Faith-target.Traits.Faith)*0.25
-			chance := 0.24 * compat * (0.55 + (c.Traits.Social+target.Traits.Social)*0.45)
-			if e.rng.Float64() < chance {
-				c.SpouseID = target.ID
-				target.SpouseID = c.ID
-				c.AddLog(e.year, fmt.Sprintf("Married %s", target.FullName()))
-				target.AddLog(e.year, fmt.Sprintf("Married %s", c.FullName()))
-				c.ClearGoal()
-				target.ClearGoal()
-				if c.HomeID > 0 && target.HomeID == 0 {
-					if hut := e.buildingByID[c.HomeID]; hut != nil && len(hut.Occupants) < hut.Capacity() {
-						e.assignHomeLocked(target, hut)
-					}
-				} else if target.HomeID > 0 && c.HomeID == 0 {
-					if hut := e.buildingByID[target.HomeID]; hut != nil && len(hut.Occupants) < hut.Capacity() {
-						e.assignHomeLocked(c, hut)
-					}
-				}
-			}
-		}
-	}
-}
-
-func (e *Engine) tryReproduceLocked(mother *Citizen) *Citizen {
-	if mother.Sex != "F" || mother.SpouseID == 0 || mother.BirthCooldown > 0 || mother.OnBoat {
-		return nil
-	}
-	age := mother.AgeYears()
-	if age < 18 || age > 44 || len(mother.ChildrenIDs) >= 5 || len(e.citizens) >= MaxSoftPopHint {
-		return nil
-	}
-	if mother.HomeID == 0 || mother.Food < 50 || mother.Health < 55 {
-		return nil
-	}
-	father := e.citizenByID[mother.SpouseID]
-	if father == nil || father.IslandID != mother.IslandID {
-		return nil
-	}
-
-	chance := 0.0038 * (0.65 + mother.Traits.Social*0.7)
-	// Slight boost for small pioneer colonies so newly settled outer islands take root.
-	if mother.IslandID > 1 {
-		chance *= 1.45
-	}
-	if e.rng.Float64() > chance {
-		return nil
-	}
-
-	sex := "M"
-	if e.rng.Float64() < 0.5 {
-		sex = "F"
-	}
-	baby := &Citizen{
-		ID:         e.nextCitizenID,
-		FirstName:  randomFirstName(e.rng, sex),
-		FamilyName: father.FamilyName,
-		Sex:        sex,
-		BirthYear:  e.year,
-		AgeDays:    0,
-		X:          mother.X,
-		Y:          mother.Y,
-		IslandID:   mother.IslandID,
-		Traits:     inheritTraits(e.rng, mother.Traits, father.Traits),
-		Profession: ProfChild,
-		Action:     ActRest,
-		Food:       90,
-		Energy:     95,
-		Health:     95,
-		Happiness:  80,
-		Education:  5,
-		Wealth:     4,
-		FoodStock:  8,
-		MotherID:   mother.ID,
-		FatherID:   father.ID,
-	}
-	baby.AddLog(e.year, fmt.Sprintf("Born to %s & %s", mother.FirstName, father.FirstName))
-
-	if hut := e.buildingByID[mother.HomeID]; hut != nil && len(hut.Occupants) < hut.Capacity() {
-		e.assignHomeLocked(baby, hut)
-	}
-
-	mother.ChildrenIDs = append(mother.ChildrenIDs, baby.ID)
-	father.ChildrenIDs = append(father.ChildrenIDs, baby.ID)
-	mother.BirthCooldown = 480
-	mother.AddLog(e.year, fmt.Sprintf("Gave birth to %s", baby.FirstName))
-	father.AddLog(e.year, fmt.Sprintf("Welcomed child %s", baby.FirstName))
-	return baby
+	c.RiverBoat = false
 }
 
 func (e *Engine) updateHealthAndCheckDeathLocked(c *Citizen, season string, demand IslandDemand) bool {
@@ -2440,176 +2985,75 @@ func (e *Engine) countBuildingsLocked(kind string, islandID int) int {
 }
 
 func (e *Engine) assignHomeLocked(c *Citizen, hut *Building) {
+	if hut.OnFire || c.HomeID == hut.ID || c.IslandID != hut.IslandID || len(hut.Occupants) >= hut.Capacity() {
+		return
+	}
+	e.vacateHomeLocked(c)
 	c.HomeID = hut.ID
 	hut.Occupants = append(hut.Occupants, c.ID)
 }
 
-func (e *Engine) findBuildSiteLocked(cx, cy, islandID int, kind string) (int, int, bool) {
-	bestX, bestY := 0, 0
-	bestScore := -1e9
-	found := false
-
-	anchorX, anchorY := cx, cy
+// islandAnchorLocked returns the persistent town-center coordinates for an island,
+// choosing a flat interior hub on first settlement so buildings never scatter.
+func (e *Engine) islandAnchorLocked(islandID, fallbackX, fallbackY int) (int, int) {
+	if e.islandAnchors == nil {
+		e.islandAnchors = make(map[int][2]int)
+	}
+	if anc, ok := e.islandAnchors[islandID]; ok && anc[0] > 0 && anc[1] > 0 {
+		return anc[0], anc[1]
+	}
 	if islandID == 1 {
-		anchorX, anchorY = e.spawnX, e.spawnY
+		e.islandAnchors[1] = [2]int{e.spawnX, e.spawnY}
+		return e.spawnX, e.spawnY
 	}
 
-	// Oil Pumpjacks must be erected directly on rich subterranean oil deposits.
-	if kind == "oil_rig" {
-		for y := 2; y < e.world.Height-2; y++ {
-			for x := 2; x < e.world.Width-2; x++ {
-				if isRoadCorridor(x, y) {
-					continue
-				}
-				t := e.world.At(x, y)
-				if t == nil || t.IslandID != islandID || t.Oil < 10 || !e.world.IsBuildable(x, y) {
-					continue
-				}
-				idx := y*e.world.Width + x
-				if _, taken := e.buildingByTile[idx]; taken {
-					continue
-				}
-				if _, hasRoad := e.roadByTile[idx]; hasRoad {
-					continue
-				}
-				// Space out rigs across different wells.
-				tooClose := false
-				for _, b := range e.buildings {
-					if b.Kind == "oil_rig" && b.IslandID == islandID && math.Hypot(float64(b.X-x), float64(b.Y-y)) < 6 {
-						tooClose = true
-						break
-					}
-				}
-				if tooClose {
-					continue
-				}
-				distAnchor := math.Hypot(float64(x-anchorX), float64(y-anchorY))
-				score := t.Oil*0.3 - distAnchor*1.2
-				if score > bestScore {
-					bestScore = score
-					bestX, bestY = x, y
-					found = true
-				}
-			}
+	// If buildings already exist on this island (e.g. legacy snapshot), anchor to their center.
+	sumX, sumY, count := 0, 0, 0
+	for _, b := range e.buildings {
+		if b.IslandID == islandID && b.Kind != "dock" && b.Kind != "oil_rig" {
+			sumX += b.X
+			sumY += b.Y
+			count++
 		}
-		return bestX, bestY, found
+	}
+	if count > 0 {
+		ax, ay := sumX/count, sumY/count
+		e.islandAnchors[islandID] = [2]int{ax, ay}
+		return ax, ay
 	}
 
-	if kind == "dock" {
-		dirs := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
-		for y := 2; y < e.world.Height-2; y++ {
-			for x := 2; x < e.world.Width-2; x++ {
-				if isRoadCorridor(x, y) {
-					continue
-				}
-				t := e.world.At(x, y)
-				if t == nil || t.IslandID != islandID || !e.world.IsBuildable(x, y) {
-					continue
-				}
-				idx := y*e.world.Width + x
-				if _, taken := e.buildingByTile[idx]; taken {
-					continue
-				}
-				if _, hasRoad := e.roadByTile[idx]; hasRoad {
-					continue
-				}
-				touchesOcean := false
-				for _, d := range dirs {
-					if e.world.IsWater(x+d[0], y+d[1]) {
-						touchesOcean = true
-						break
-					}
-				}
-				if !touchesOcean {
-					continue
-				}
-				distAnchor := math.Hypot(float64(x-anchorX), float64(y-anchorY))
-				score := 100.0 - distAnchor*1.5
-				if e.hasAdjacentRoadLocked(x, y) {
-					score += 14.0
-				}
-				if score > bestScore {
-					bestScore = score
-					bestX, bestY = x, y
-					found = true
-				}
-			}
-		}
-		return bestX, bestY, found
-	}
-
-	idealRadius := 6.0
-	switch kind {
-	case "city_hall", "park", "market":
-		idealRadius = 3.0
-	case "office":
-		idealRadius = 5.0
-	case "school", "hospital", "police", "fire_station", "shrine", "gas_station":
-		idealRadius = 8.0
-	case "factory", "power":
-		idealRadius = 17.0
-	}
-
-	for dy := -26; dy <= 26; dy++ {
-		for dx := -26; dx <= 26; dx++ {
-			x, y := anchorX+dx, anchorY+dy
-			if isRoadCorridor(x, y) {
-				continue
-			}
+	// Pick a flat buildable spot near the island's interior with open surroundings.
+	bestX, bestY := fallbackX, fallbackY
+	bestScore := -1e9
+	for y := 2; y < e.world.Height-2; y++ {
+		for x := 2; x < e.world.Width-2; x++ {
 			t := e.world.At(x, y)
 			if t == nil || t.IslandID != islandID || !e.world.IsBuildable(x, y) {
 				continue
 			}
-			idx := y*e.world.Width + x
-			if _, taken := e.buildingByTile[idx]; taken {
-				continue
-			}
-			if _, hasRoad := e.roadByTile[idx]; hasRoad {
-				continue
-			}
-
-			adjRoad := e.hasAdjacentRoadLocked(x, y)
-			// Gas Stations should sit right on an existing avenue for passing traffic.
-			if kind == "gas_station" && !adjRoad {
-				continue
-			}
-
-			adjCount := 0
-			industrialPenalty := 0.0
-			for _, off := range [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
-				nx, ny := x+off[0], y+off[1]
-				if nx >= 0 && ny >= 0 && nx < e.world.Width && ny < e.world.Height {
-					if nb, occ := e.buildingByTile[ny*e.world.Width+nx]; occ {
-						adjCount++
-						if kind == "hut" && (nb.Kind == "factory" || nb.Kind == "power" || nb.Kind == "oil_rig") {
-							industrialPenalty += 24.0
-						}
+			flat := 0.0
+			for dy := -3; dy <= 3; dy++ {
+				for dx := -3; dx <= 3; dx++ {
+					nt := e.world.At(x+dx, y+dy)
+					if nt != nil && nt.IslandID == islandID && e.world.IsBuildable(x+dx, y+dy) {
+						flat++
 					}
 				}
 			}
-
-			distAnchor := math.Hypot(float64(x-anchorX), float64(y-anchorY))
-			distPref := math.Abs(distAnchor - idealRadius)
-			distCitizen := math.Hypot(float64(x-cx), float64(y-cy))
-
-			score := 72.0 - distPref*2.1 - distCitizen*0.2 - float64(adjCount)*5.5 - industrialPenalty
-			if adjRoad {
-				score += 18.0
-			}
-			if (kind == "factory" || kind == "power") && y < anchorY-4 {
-				score += 10.0
-			}
+			distLanding := math.Hypot(float64(x-fallbackX), float64(y-fallbackY))
+			score := flat*2.5 - distLanding*0.9
 			if t.Biome == world.BiomePlains {
-				score += 7.0
+				score += 12.0
 			}
 			if score > bestScore {
 				bestScore = score
 				bestX, bestY = x, y
-				found = true
 			}
 		}
 	}
-	return bestX, bestY, found
+
+	e.islandAnchors[islandID] = [2]int{bestX, bestY}
+	return bestX, bestY
 }
 
 func goalDurationFor(act Action, rng *rand.Rand) int {
@@ -2618,7 +3062,7 @@ func goalDurationFor(act Action, rng *rand.Rand) int {
 		return 8 + rng.Intn(4)
 	case ActSail:
 		return 60
-	case ActFarm, ActForage, ActWorkFactory, ActWorkPower, ActWorkOffice, ActWorkOil, ActWorkGas, ActTeach, ActStudy, ActPatrol:
+	case ActFarm, ActForage, ActWorkFactory, ActWorkPower, ActWorkOffice, ActWorkOil, ActWorkGas, ActTeach, ActStudy, ActPatrol, ActWorkshop:
 		return 4 + rng.Intn(4)
 	case ActAttendSchool:
 		return 3 + rng.Intn(3)
@@ -2628,6 +3072,49 @@ func goalDurationFor(act Action, rng *rand.Rand) int {
 		return 2
 	default:
 		return 2
+	}
+}
+
+func (e *Engine) executeForageLocked(c *Citizen, rx, ry int, techBonus float64) {
+	e.leaveBuildingLocked(c)
+	var tx, ty int
+	ok := false
+	if c.GoalX >= 0 && c.GoalY >= 0 {
+		t := e.world.At(int(c.GoalX), int(c.GoalY))
+		if t != nil && t.IslandID == c.IslandID && t.Food >= 3 {
+			tx, ty, ok = int(c.GoalX), int(c.GoalY), true
+		}
+	}
+	if !ok {
+		tx, ty, ok = e.findNearbyTile(rx, ry, 18, c.IslandID, func(t *world.Tile) bool {
+			return t.Biome >= world.BiomeSand && t.Biome <= world.BiomeHills && t.Food >= 3
+		})
+		if ok {
+			c.GoalX, c.GoalY = float64(tx), float64(ty)
+		}
+	}
+	if ok {
+		c.GoalLabel = fmt.Sprintf("Foraging near (%d,%d)", tx, ty)
+		e.travelToLocked(c, float64(tx), float64(ty), 0.78, "Foraging Grounds")
+		if c.VehicleID == 0 && math.Hypot(c.X-float64(tx), c.Y-float64(ty)) < 1.5 {
+			t := e.world.At(tx, ty)
+			take := math.Min(t.Food, (4.3+c.Traits.WorkEthic*1.8)*techBonus)
+			if c.Food < 50 && c.FoodStock < 1 && take >= 1 {
+				c.Food = min(100, c.Food+28)
+				take--
+				t.Food--
+			}
+			t.Food -= take
+			c.FoodStock += take
+			earn := take * 0.55
+			c.Wealth += earn
+			e.dayGDP += take + earn
+			c.Energy = clamp(c.Energy-4, 0, 100)
+			e.recordResearchEvidenceLocked(c, "forage", 0.007)
+			if _, _, nearCoast := e.world.FindAdjacentWater(tx, ty); nearCoast {
+				e.recordResearchEvidenceLocked(c, "sail_coast", 0.0030)
+			}
+		}
 	}
 }
 
@@ -2726,129 +3213,6 @@ func seasonForDay(day int) string {
 	}
 }
 
-// dispatchExpeditionsLocked organizes multi-settler colonization crews from Coastal Docks
-// so outer islands receive couples/teams who can build thriving colonies instead of dying alone.
-func (e *Engine) dispatchExpeditionsLocked(demands map[int]IslandDemand) {
-	if e.era < EraAgrarian {
-		return
-	}
-	if e.nextExpeditionID == 0 {
-		e.nextExpeditionID = 1
-	}
-
-	for isl, d := range demands {
-		if d.DockCount == 0 || d.Population < 26 {
-			continue
-		}
-
-		// Only one active expedition crew launching per island at a time.
-		activeCrew := 0
-		for _, c := range e.citizens {
-			if c.IslandID == isl && (c.ExpeditionID > 0 || c.OnBoat) {
-				activeCrew++
-			}
-		}
-		if activeCrew > 0 {
-			continue
-		}
-
-		// Target an uncharted tile or an underpopulated outer island (< 12 pop).
-		tx, ty, ok := e.world.FindExploreTarget(e.rng, isl)
-		if !ok {
-			continue
-		}
-		if t := e.world.At(tx, ty); t != nil && t.Discovered && t.IslandID > 0 && demands[t.IslandID].Population >= 16 {
-			continue
-		}
-
-		// Recruit a balanced crew of 2 to 4 healthy adult pioneers.
-		var crew []*Citizen
-		isEligible := func(c *Citizen) bool {
-			if c.IslandID != isl || c.AgeYears() < 18 || c.AgeYears() > 40 {
-				return false
-			}
-			if c.JailedDays > 0 || c.SickDays > 0 || c.OnBoat || c.ExpeditionID > 0 {
-				return false
-			}
-			if c.Profession == ProfDoctor || c.Profession == ProfFirefighter {
-				return false
-			}
-			return true
-		}
-
-		// 1. Prefer recruiting a willing young married couple first (instant colony family).
-		for _, c := range e.citizens {
-			if !isEligible(c) || c.SpouseID == 0 || len(c.ChildrenIDs) > 0 {
-				continue
-			}
-			sp := e.citizenByID[c.SpouseID]
-			if sp != nil && isEligible(sp) && (c.Traits.Curiosity+sp.Traits.Curiosity) >= 0.85 {
-				crew = append(crew, c, sp)
-				break
-			}
-		}
-
-		// 2. Otherwise recruit 1 male + 1 female curious single.
-		if len(crew) == 0 {
-			var mCand, fCand *Citizen
-			for _, c := range e.citizens {
-				if !isEligible(c) || c.SpouseID != 0 {
-					continue
-				}
-				if c.Sex == "M" && (mCand == nil || c.Traits.Curiosity+c.Traits.RiskTolerance > mCand.Traits.Curiosity+mCand.Traits.RiskTolerance) {
-					mCand = c
-				}
-				if c.Sex == "F" && (fCand == nil || c.Traits.Curiosity+c.Traits.RiskTolerance > fCand.Traits.Curiosity+fCand.Traits.RiskTolerance) {
-					fCand = c
-				}
-			}
-			if mCand != nil && fCand != nil {
-				crew = append(crew, mCand, fCand)
-			}
-		}
-
-		if len(crew) < 2 {
-			continue
-		}
-
-		// 3. Add up to 2 extra volunteers (explorers/builders) if island population >= 42.
-		if d.Population >= 42 {
-			inCrew := map[int]bool{crew[0].ID: true, crew[1].ID: true}
-			for _, c := range e.citizens {
-				if len(crew) >= 4 {
-					break
-				}
-				if inCrew[c.ID] || !isEligible(c) || c.SpouseID != 0 {
-					continue
-				}
-				if c.Profession == ProfExplorer || c.Profession == ProfBuilder || c.Traits.Curiosity > 0.62 {
-					crew = append(crew, c)
-					inCrew[c.ID] = true
-				}
-			}
-		}
-
-		expID := e.nextExpeditionID
-		e.nextExpeditionID++
-
-		for _, member := range crew {
-			member.ExpeditionID = expID
-			member.HasTarget = true
-			member.TargetX = float64(tx)
-			member.TargetY = float64(ty)
-			member.BuildProject = ProjectNone
-			member.GoalAction = ActSail
-			member.GoalDays = 140
-			member.GoalLabel = "Joining expedition at Coastal Dock"
-			member.FoodStock += 14
-			member.WoodStock += 10
-			member.AddLog(e.year, "Volunteered for a colonization expedition")
-		}
-
-		e.addChronicleLocked("colony", fmt.Sprintf("An expedition of %d settlers launched from Island #%d's Coastal Dock!", len(crew), isl))
-	}
-}
-
 func areCloseKin(a, b *Citizen) bool {
 	if a.ID == b.ID {
 		return true
@@ -2865,103 +3229,10 @@ func areCloseKin(a, b *Citizen) bool {
 	return false
 }
 
-func (e *Engine) handleDeathCleanupLocked(id int) {
-	c := e.citizenByID[id]
-	if c == nil {
-		return
-	}
-	e.detachVehicleLocked(c)
-	e.totalDeaths++
-	e.dayDeaths++
-	e.deathAges = append(e.deathAges, float64(c.AgeDays)/float64(DaysPerYear))
-	if len(e.deathAges) > MaxDeathAgeWindow {
-		e.deathAges = e.deathAges[len(e.deathAges)-MaxDeathAgeWindow:]
-	}
-	if c.AgeYears() >= 75 && e.year-e.milestones["elder"] >= 10 {
-		e.milestones["elder"] = e.year
-		e.addChronicleLocked("society", fmt.Sprintf("Elder %s passed away at age %d.", c.FullName(), c.AgeYears()))
-	}
-
-	delete(e.citizenByID, id)
-
-	if c.Wealth > 0 {
-		if sp := e.citizenByID[c.SpouseID]; sp != nil {
-			sp.Wealth += c.Wealth
-		} else {
-			for _, cid := range c.ChildrenIDs {
-				if kid := e.citizenByID[cid]; kid != nil {
-					kid.Wealth += c.Wealth
-					break
-				}
-			}
-		}
-	}
-
-	if c.SpouseID > 0 {
-		if sp := e.citizenByID[c.SpouseID]; sp != nil {
-			sp.SpouseID = 0
-			sp.AddLog(e.year, fmt.Sprintf("Widowed after %s passed away", c.FirstName))
-		}
-	}
-	e.vacateHomeLocked(c)
-}
-
-func (e *Engine) wanderStepLocked(c *Citizen) {
-	if c.GoalX < 0 || c.GoalY < 0 {
-		var spots []*Building
-		for _, b := range e.buildings {
-			if b.IslandID != c.IslandID {
-				continue
-			}
-			if b.Kind == "park" || b.Kind == "market" || b.Kind == "city_hall" || b.Kind == "shrine" || b.Kind == "dock" {
-				spots = append(spots, b)
-			}
-		}
-		if len(spots) > 0 {
-			pick := spots[e.rng.Intn(len(spots))]
-			c.GoalX = float64(pick.X)
-			c.GoalY = float64(pick.Y)
-			c.GoalLabel = pick.DisplayName()
-		} else if home := e.buildingByID[c.HomeID]; home != nil && home.IslandID == c.IslandID {
-			c.GoalX = float64(home.X)
-			c.GoalY = float64(home.Y)
-			c.GoalLabel = "Home"
-		} else {
-			c.GoalX = float64(e.spawnX)
-			c.GoalY = float64(e.spawnY)
-			c.GoalLabel = "Valley Center"
-		}
-	}
-
-	if math.Hypot(c.X-c.GoalX, c.Y-c.GoalY) > 1.6 {
-		e.travelToLocked(c, c.GoalX, c.GoalY, 0.62, c.GoalLabel)
-	} else {
-		c.Energy = clamp(c.Energy+4, 0, 100)
-		c.Happiness = clamp(c.Happiness+0.6, 0, 100)
-	}
-}
-
 func (e *Engine) tickStateLocked(revealed []int) TickMessage {
 	renders := make([]CitizenRender, len(e.citizens))
 	for i, c := range e.citizens {
-		var boatKind uint8
-		if c.OnBoat {
-			boatKind = 1
-		} else if c.RiverBoat {
-			boatKind = 2
-		}
-		renders[i] = CitizenRender{
-			ID:        c.ID,
-			X:         math.Round(c.X*100) / 100,
-			Y:         math.Round(c.Y*100) / 100,
-			Prof:      c.Profession,
-			Action:    c.Action,
-			Child:     c.AgeYears() < 15,
-			Sick:      c.SickDays > 0,
-			Boat:      boatKind,
-			Jailed:    c.JailedDays > 0,
-			InVehicle: c.VehicleID > 0,
-		}
+		renders[i] = e.buildCitizenRenderLocked(c)
 	}
 
 	return TickMessage{
@@ -2974,46 +3245,40 @@ func (e *Engine) tickStateLocked(revealed []int) TickMessage {
 		Totals:    e.world.Totals(),
 		Stats:     e.computePopStatsLocked(),
 		Buildings: e.buildings,
+		Animals:   e.visibleWildlifeLocked(),
 		Citizens:  renders,
 		Vehicles:  e.vehicleRendersLocked(),
+		Ships:     e.shipRendersLocked(),
+		Aircraft:  e.aircraftRendersLocked(),
 		Revealed:  revealed,
 		Events:    append([]string(nil), e.recentEvents...),
 		Anomalies: e.anomalyStatusesLocked(),
 	}
 }
 
-func (e *Engine) stepFuelEconomyLocked(demands map[int]IslandDemand) {
-	if e.era < EraIndustrial {
-		return
+// pumpOilFieldLocked draws crude from the richest tile within a 4-tile radius of an Oil Pumpjack.
+func (e *Engine) pumpOilFieldLocked(rig *Building, want float64) float64 {
+	var best *world.Tile
+	for dy := -4; dy <= 4; dy++ {
+		for dx := -4; dx <= 4; dx++ {
+			if dx*dx+dy*dy > 16 {
+				continue
+			}
+			t := e.world.At(rig.X+dx, rig.Y+dy)
+			if t == nil || t.IslandID != rig.IslandID || t.Oil <= 0 {
+				continue
+			}
+			if best == nil || t.Oil > best.Oil {
+				best = t
+			}
+		}
 	}
-
-	for _, b := range e.buildings {
-		if b.Kind != "oil_rig" || b.OnFire {
-			continue
-		}
-		t := e.world.At(b.X, b.Y)
-		if t == nil || t.Oil <= 0 {
-			continue
-		}
-		pumped := math.Min(t.Oil, 1.4)
-		t.Oil -= pumped
-		e.crudeByIsland[b.IslandID] = math.Min(500, e.crudeByIsland[b.IslandID]+pumped)
-		e.dayGDP += pumped * 1.8
+	if best == nil {
+		return 0
 	}
-
-	for _, b := range e.buildings {
-		if b.Kind != "gas_station" || b.OnFire {
-			continue
-		}
-		crude := e.crudeByIsland[b.IslandID]
-		if crude <= 0.1 {
-			continue
-		}
-		take := math.Min(crude, 1.8)
-		e.crudeByIsland[b.IslandID] -= take
-		e.fuelByIsland[b.IslandID] = math.Min(400, e.fuelByIsland[b.IslandID]+take*1.15)
-		e.dayGDP += take * 2.2
-	}
+	pumped := math.Min(best.Oil, want)
+	best.Oil -= pumped
+	return pumped
 }
 
 func (e *Engine) executeWorkOilLocked(c *Citizen, techBonus, powerMult float64) {
@@ -3024,11 +3289,9 @@ func (e *Engine) executeWorkOilLocked(c *Citizen, techBonus, powerMult float64) 
 	}
 	e.travelToLocked(c, float64(rig.X), float64(rig.Y), 0.82, "Oil Pumpjack")
 	if c.VehicleID == 0 && math.Hypot(c.X-float64(rig.X), c.Y-float64(rig.Y)) < 2.5 {
-		t := e.world.At(rig.X, rig.Y)
-		if t != nil && t.Oil > 0 {
-			pumped := math.Min(t.Oil, (3.2+c.Traits.WorkEthic*2.4)*techBonus*powerMult)
-			t.Oil -= pumped
-			e.crudeByIsland[c.IslandID] = math.Min(500, e.crudeByIsland[c.IslandID]+pumped)
+		pumped := e.pumpOilFieldLocked(rig, (4.2+c.Traits.WorkEthic*2.6)*techBonus*powerMult)
+		if pumped > 0 {
+			e.crudeByIsland[c.IslandID] = math.Min(600, e.crudeByIsland[c.IslandID]+pumped)
 			wage := pumped * 1.4
 			c.Wealth += wage
 			e.dayGDP += pumped * 3.2
@@ -3037,39 +3300,52 @@ func (e *Engine) executeWorkOilLocked(c *Citizen, techBonus, powerMult float64) 
 	}
 }
 
-func (e *Engine) executeWorkGasLocked(c *Citizen, techBonus, powerMult float64) {
-	st := e.findNearestBuildingLocked(c.X, c.Y, c.IslandID, "gas_station")
-	if st == nil {
-		e.wanderStepLocked(c)
+// stepAvoidingBuildingsLocked walks toward (tx, ty) while steering around other buildings
+// so pedestrians never cut straight through walls or skyscrapers.
+func (e *Engine) stepAvoidingBuildingsLocked(c *Citizen, tx, ty, step float64, finalX, finalY int) {
+	dx := tx - c.X
+	dy := ty - c.Y
+	dist := math.Hypot(dx, dy)
+	if dist < 0.01 {
 		return
 	}
-	e.travelToLocked(c, float64(st.X), float64(st.Y), 0.8, "Gas Station")
-	if c.VehicleID == 0 && math.Hypot(c.X-float64(st.X), c.Y-float64(st.Y)) < 2.5 {
-		crude := e.crudeByIsland[c.IslandID]
-		if crude > 0.2 {
-			refined := math.Min(crude, (4.0+c.Traits.WorkEthic*2.5)*techBonus*powerMult)
-			e.crudeByIsland[c.IslandID] -= refined
-			e.fuelByIsland[c.IslandID] = math.Min(400, e.fuelByIsland[c.IslandID]+refined*1.25)
-			wage := refined * 1.3
-			c.Wealth += wage
-			e.dayGDP += refined * 3.0
-		} else {
-			c.Wealth += 2.0
-		}
-		c.Energy = clamp(c.Energy-4, 0, 100)
+	if dist < step {
+		step = dist
 	}
-}
 
-// travelToLocked commutes a citizen via road vehicle when distance >= 5.5 tiles and a road
-// route + fuel exist; otherwise walks safely on foot across dry land and bridges.
-func (e *Engine) travelToLocked(c *Citizen, tx, ty, walkStep float64, destLabel string) {
-	if c.VehicleID > 0 {
+	currX, currY := int(math.Round(c.X)), int(math.Round(c.Y))
+	isBlockedByBuilding := func(rx, ry int) bool {
+		if rx == currX && ry == currY {
+			return false
+		}
+		if rx == finalX && ry == finalY {
+			return false
+		}
+		if rx < 0 || ry < 0 || rx >= e.world.Width || ry >= e.world.Height {
+			return false
+		}
+		b, hasBld := e.buildingByTile[ry*e.world.Width+rx]
+		// Parks are open plazas pedestrians can stroll through; solid buildings are avoided.
+		return hasBld && b.Kind != "park"
+	}
+
+	nx := c.X + (dx/dist)*step
+	ny := c.Y + (dy/dist)*step
+	if !isBlockedByBuilding(int(math.Round(nx)), int(math.Round(ny))) {
+		moveToward(e.world, c, tx, ty, step)
 		return
 	}
-	if math.Hypot(tx-c.X, ty-c.Y) >= 5.5 && e.era >= EraAgrarian {
-		if e.dispatchVehicleTripLocked(c, tx, ty, destLabel) {
+
+	baseAng := math.Atan2(dy, dx)
+	for _, off := range []float64{0.55, -0.55, 1.05, -1.05, 1.5, -1.5} {
+		candX := c.X + math.Cos(baseAng+off)*step
+		candY := c.Y + math.Sin(baseAng+off)*step
+		rx, ry := int(math.Round(candX)), int(math.Round(candY))
+		if canWalkOnFoot(e.world, rx, ry) && !isBlockedByBuilding(rx, ry) {
+			moveToward(e.world, c, candX, candY, step)
 			return
 		}
 	}
-	moveToward(e.world, c, tx, ty, walkStep)
+
+	moveToward(e.world, c, tx, ty, step)
 }

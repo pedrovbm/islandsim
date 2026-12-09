@@ -63,6 +63,7 @@
     <div class="drawer-header">
       <div class="drawer-tabs">
         <button class="tab-btn active" data-tab="overview">Analytics</button>
+        <button class="tab-btn" data-tab="wildlife">Wildlife</button>
         <button class="tab-btn" data-tab="chronicle">Chronicle</button>
       </div>
       <button id="drawer-close" class="icon-btn">✕</button>
@@ -75,6 +76,8 @@
       <div class="section-label" style="margin-top:14px">Profession Breakdown (Map Legend)</div>
       <div id="prof-breakdown"></div>
     </div>
+
+    <div class="drawer-body hidden" id="tab-wildlife"></div>
 
     <div class="drawer-body hidden" id="tab-chronicle">
       <div class="filter-bar" id="chron-filters">
@@ -138,7 +141,7 @@
   </aside>
 
   <aside class="hud-bottom-left" id="tile-inspector">
-    <div class="inspector-title">Hover a tile · Click a citizen</div>
+    <div class="inspector-title">Click a citizen or building</div>
     <div class="inspector-body" id="inspector-body">
       Left-drag: Pan · Right-drag: Rotate · Scroll: Zoom
     </div>
@@ -159,6 +162,7 @@
     </div>
     <div class="card-section" id="c-needs"></div>
     <div class="card-section" id="c-family"></div>
+    <div class="card-section" id="c-mind"></div>
     <div class="card-section">
       <div class="section-label">Personality Genome</div>
       <div id="c-traits"></div>
@@ -167,6 +171,17 @@
       <div class="section-label">Life Log</div>
       <ul class="life-log" id="c-log"></ul>
     </div>
+  </aside>
+
+  <aside class="citizen-card hidden" id="building-card" aria-labelledby="b-name">
+    <div class="card-header">
+      <div>
+        <div class="card-name" id="b-name">Building details</div>
+        <div class="card-sub" id="b-sub"></div>
+      </div>
+      <button id="b-close" class="icon-btn" aria-label="Close building details">✕</button>
+    </div>
+    <dl class="card-section building-details" id="b-details"></dl>
   </aside>
 
   <script type="module" src="app.js"></script>

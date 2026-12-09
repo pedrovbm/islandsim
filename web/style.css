@@ -242,6 +242,15 @@ button.accent:hover {
   display: none !important;
 }
 
+.building-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.55rem 1rem;
+  margin: 0;
+}
+.building-details dt { color: #a9bad0; }
+.building-details dd { margin: 0; overflow-wrap: anywhere; }
+
 .citizen-card {
   position: fixed;
   top: 76px;
@@ -358,6 +367,7 @@ button.accent:hover {
 .drawer-tabs {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .tab-btn {
@@ -377,6 +387,57 @@ button.accent:hover {
   flex: 1;
   overflow-y: auto;
   padding: 12px;
+}
+
+.wildlife-summary {
+  margin: 0 0 10px;
+  color: #a6b8cc;
+  font-size: 0.85rem;
+}
+
+.wildlife-summary strong {
+  color: #e3f5e7;
+}
+
+.wildlife-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 14px;
+}
+
+.wildlife-table caption {
+  text-align: left;
+  font-weight: 700;
+  color: #86d8ad;
+  margin-bottom: 4px;
+}
+
+.wildlife-table th,
+.wildlife-table td {
+  border-bottom: 1px solid rgba(130, 175, 220, 0.16);
+  padding: 5px 4px;
+  text-align: right;
+}
+
+.wildlife-table th:first-child {
+  text-align: left;
+}
+
+.wildlife-table thead,
+.wildlife-table small {
+  font-weight: 400;
+  color: #a6b8cc;
+}
+
+.wildlife-table tbody th {
+  text-transform: capitalize;
+}
+
+.wildlife-table small {
+  display: block;
+  text-transform: none;
 }
 
 .kpi-strip {
