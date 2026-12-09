@@ -92,6 +92,13 @@ const (
 	ActWorkOffice
 	ActWorkOil
 	ActWorkGas
+	ActLeisure
+	ActHunt
+	ActTame
+	ActFlee
+	ActWorkshop
+	ActReconcile
+	ActAttack
 	ActionCount
 )
 
@@ -141,6 +148,20 @@ func (a Action) String() string {
 		return "Extracting Oil"
 	case ActWorkGas:
 		return "Operating Gas Station"
+	case ActLeisure:
+		return "Enjoying Leisure"
+	case ActHunt:
+		return "Hunting"
+	case ActTame:
+		return "Taming"
+	case ActFlee:
+		return "Fleeing wildlife"
+	case ActWorkshop:
+		return "Crafting"
+	case ActReconcile:
+		return "Seeking reconciliation"
+	case ActAttack:
+		return "Fighting a rival"
 	default:
 		return "Resting"
 	}
@@ -189,72 +210,39 @@ func inheritTraits(rng *rand.Rand, a, b Traits) Traits {
 }
 
 type Building struct {
-	ID           int    `json:"id"`
-	Kind         string `json:"k"`
-	Level        int    `json:"lvl"`
-	X            int    `json:"x"`
-	Y            int    `json:"y"`
-	IslandID     int    `json:"i"`
-	OnFire       bool   `json:"fire,omitempty"`
-	FireProgress int    `json:"fp,omitempty"`
-	Occupants    []int  `json:"-"`
+	ID               int             `json:"id"`
+	Kind             string          `json:"k"`
+	Level            int             `json:"lvl"`
+	X                int             `json:"x"`
+	Y                int             `json:"y"`
+	IslandID         int             `json:"i"`
+	OnFire           bool            `json:"fire,omitempty"`
+	FireProgress     int             `json:"fp,omitempty"`
+	ReligionID       int             `json:"rel,omitempty"`
+	AccentColor      string          `json:"col,omitempty"`
+	Occupants        []int           `json:"-"`
+	Burials          int             `json:"burials,omitempty"`
+	WasteProcessed   float64         `json:"wasteProcessed,omitempty"`
+	Trades           int             `json:"trades,omitempty"`
+	TradeVolume      float64         `json:"tradeVolume,omitempty"`
+	FoodReserve      float64         `json:"foodReserve,omitempty"`
+	FarmCash         float64         `json:"farmCash,omitempty"`
+	Household        *HouseholdStock `json:"household,omitempty"`
+	Workshop         *WorkshopStock  `json:"workshop,omitempty"`
+	Fortification    *Fortification  `json:"fortification,omitempty"`
+	CropFence        int             `json:"cropFence,omitempty"`
+	CropLoss         float64         `json:"cropLoss,omitempty"`
+	FencedAtLoss     float64         `json:"fencedAtLoss,omitempty"`
+	AnimalDamage     float64         `json:"animalDamage,omitempty"`
+	LastAnimalDamage uint64          `json:"lastAnimalDamage,omitempty"`
 }
 
 func (b *Building) Capacity() int {
-	if b.Kind != "hut" {
-		return 0
-	}
-	switch b.Level {
-	case 1:
-		return 6
-	case 2:
-		return 10
-	case 3:
-		return 16
-	default:
-		return 26
-	}
+	return buildingCapacity(b.Kind, b.Level)
 }
 
 func (b *Building) DisplayName() string {
-	switch b.Kind {
-	case "hut":
-		names := []string{"", "Wooden Hut", "Stone House", "Brick Apartment", "High-Rise Tower"}
-		if b.Level >= 1 && b.Level < len(names) {
-			return names[b.Level]
-		}
-		return "Residence"
-	case "city_hall":
-		return "City Hall"
-	case "school":
-		return "School"
-	case "hospital":
-		return "Hospital"
-	case "police":
-		return "Police Station"
-	case "fire_station":
-		return "Fire Station"
-	case "factory":
-		return "Factory"
-	case "power":
-		return "Energy Tower"
-	case "office":
-		return "Business Center"
-	case "park":
-		return "City Park"
-	case "market":
-		return "Market"
-	case "shrine":
-		return "Shrine"
-	case "dock":
-		return "Coastal Dock"
-	case "oil_rig":
-		return "Oil Pumpjack"
-	case "gas_station":
-		return "Gas Station"
-	default:
-		return b.Kind
-	}
+	return buildingDisplayName(b.Kind, b.Level)
 }
 
 type Citizen struct {
@@ -264,15 +252,20 @@ type Citizen struct {
 	Sex        string
 	BirthYear  int
 	AgeDays    int
+	Generation int `json:"gen,omitempty"`
 
 	X        float64
 	Y        float64
 	IslandID int
 
-	Traits       Traits
-	Profession   Profession
-	Action       Action
-	BuildProject BuildProject
+	Traits            Traits
+	Genome            PolicyGenome `json:"genome,omitempty"`
+	Profession        Profession
+	Action            Action
+	BuildProject      BuildProject
+	ResearchTopic     string `json:"researchTopic,omitempty"`
+	ResearchReviewDay uint64 `json:"researchReviewDay,omitempty"`
+	ReligionID        int    `json:"religionId,omitempty"`
 
 	GoalAction   Action
 	GoalDays     int
@@ -281,28 +274,49 @@ type Citizen struct {
 	GoalLabel    string
 	ExpeditionID int
 
-	VehicleID int     `json:"-"`
-	CarFuel   float64 // Personal vehicle fuel tank (0..100)
+	VehicleID        int `json:"-"`
+	CarFuel          float64
+	WalkPath         [][2]int `json:"-"`
+	WalkPathIdx      int      `json:"-"`
+	WalkDestX        int      `json:"-"`
+	WalkDestY        int      `json:"-"`
+	Indoors          bool     `json:"-"`
+	IndoorBuildingID int      `json:"-"`
+	IndoorPlace      string   `json:"-"`
+
+	Mind            *CitizenMind `json:"mind,omitempty"`
+	HasWorkshopSite bool         `json:"hasWorkshopSite,omitempty"`
+	WorkshopX       int          `json:"workshopX,omitempty"`
+	WorkshopY       int          `json:"workshopY,omitempty"`
 
 	Food      float64
 	Energy    float64
 	Health    float64
 	Happiness float64
 	Education float64
+	Leisure   float64
 
-	Wealth     float64
-	FoodStock  float64
-	WoodStock  float64
-	StoneStock float64
+	Wealth             float64
+	FoodStock          float64
+	GoodsStock         float64 `json:"goodsStock,omitempty"`
+	MeatStock          float64 `json:"meatStock,omitempty"`
+	WorkFarmID         int
+	LastWildlifeThreat uint64
+	AnimalTargetID     int `json:"-"`
+	WoodStock          float64
+	StoneStock         float64
 
 	SickDays      int
 	JailedDays    int
 	BirthCooldown int
 	OnBoat        bool
 	RiverBoat     bool
-	PendingBridge bool `json:"-"`
-	BridgeX       int  `json:"-"`
-	BridgeY       int  `json:"-"`
+	ReturningHome bool     `json:"returningHome,omitempty"`
+	SeaPath       [][2]int `json:"-"`
+	SeaPathIdx    int      `json:"-"`
+	PendingBridge bool     `json:"-"`
+	BridgeX       int      `json:"-"`
+	BridgeY       int      `json:"-"`
 	HasTarget     bool
 	TargetX       float64
 	TargetY       float64
@@ -317,6 +331,13 @@ type Citizen struct {
 
 func (c *Citizen) FullName() string {
 	return c.FirstName + " " + c.FamilyName
+}
+
+func (c *Citizen) choiceNoise(fallback *rand.Rand) float64 {
+	if c.Mind != nil {
+		return c.Mind.roll()
+	}
+	return fallback.Float64()
 }
 
 func (c *Citizen) AgeYears() int {
@@ -337,6 +358,8 @@ func (c *Citizen) ClearGoal() {
 	c.GoalX = -1
 	c.GoalY = -1
 	c.GoalLabel = ""
+	c.WalkPath = nil
+	c.WalkPathIdx = 0
 }
 
 type CitizenRender struct {
@@ -348,40 +371,60 @@ type CitizenRender struct {
 	Child     bool       `json:"c,omitempty"`
 	Sick      bool       `json:"s,omitempty"`
 	Boat      uint8      `json:"b,omitempty"`
+	ShipTier  uint8      `json:"st,omitempty"`
 	Jailed    bool       `json:"j,omitempty"`
 	InVehicle bool       `json:"v,omitempty"`
+	Indoors   bool       `json:"in,omitempty"`
 }
 
 type CitizenDetail struct {
-	ID         int      `json:"id"`
-	Name       string   `json:"name"`
-	Sex        string   `json:"sex"`
-	Age        int      `json:"age"`
-	Alive      bool     `json:"alive"`
-	Profession string   `json:"profession"`
-	Action     string   `json:"action"`
-	Goal       string   `json:"goal,omitempty"`
-	Food       int      `json:"food"`
-	Energy     int      `json:"energy"`
-	Health     int      `json:"health"`
-	Happiness  int      `json:"happiness"`
-	Education  int      `json:"education"`
-	Wealth     int      `json:"wealth"`
-	FoodStock  int      `json:"foodStock"`
-	WoodStock  int      `json:"woodStock"`
-	StoneStock int      `json:"stoneStock"`
-	IslandID   int      `json:"islandId"`
-	Sick       bool     `json:"sick"`
-	OnBoat     bool     `json:"onBoat"`
-	InVehicle  bool     `json:"inVehicle,omitempty"`
-	CarFuel    int      `json:"carFuel,omitempty"`
-	Jailed     bool     `json:"jailed"`
-	HasHome    bool     `json:"hasHome"`
-	SpouseName string   `json:"spouseName,omitempty"`
-	Parents    []string `json:"parents,omitempty"`
-	Children   []string `json:"children,omitempty"`
-	Traits     Traits   `json:"traits"`
-	History    []string `json:"history"`
+	ID            int          `json:"id"`
+	Name          string       `json:"name"`
+	Sex           string       `json:"sex"`
+	Age           int          `json:"age"`
+	Generation    int          `json:"generation,omitempty"`
+	Alive         bool         `json:"alive"`
+	Profession    string       `json:"profession"`
+	Action        string       `json:"action"`
+	Goal          string       `json:"goal,omitempty"`
+	SchedulePhase string       `json:"schedulePhase,omitempty"`
+	Indoors       bool         `json:"indoors,omitempty"`
+	IndoorPlace   string       `json:"indoorPlace,omitempty"`
+	PolityID      int          `json:"polityId,omitempty"`
+	PolityName    string       `json:"polityName,omitempty"`
+	PolityGov     string       `json:"polityGov,omitempty"`
+	PolityColor   string       `json:"polityColor,omitempty"`
+	LeaderTitle   string       `json:"leaderTitle,omitempty"`
+	ReligionName  string       `json:"religionName,omitempty"`
+	ReligionType  string       `json:"religionType,omitempty"`
+	ReligionColor string       `json:"religionColor,omitempty"`
+	Food          int          `json:"food"`
+	Energy        int          `json:"energy"`
+	Health        int          `json:"health"`
+	Happiness     int          `json:"happiness"`
+	Education     int          `json:"education"`
+	Leisure       int          `json:"leisure"`
+	Wealth        int          `json:"wealth"`
+	MeatStock     int          `json:"meatStock"`
+	FoodStock     int          `json:"foodStock"`
+	WoodStock     int          `json:"woodStock"`
+	StoneStock    int          `json:"stoneStock"`
+	GoodsStock    int          `json:"goodsStock"`
+	IslandID      int          `json:"islandId"`
+	Sick          bool         `json:"sick"`
+	OnBoat        bool         `json:"onBoat"`
+	ShipTierName  string       `json:"shipTierName,omitempty"`
+	InVehicle     bool         `json:"inVehicle,omitempty"`
+	CarFuel       int          `json:"carFuel,omitempty"`
+	Jailed        bool         `json:"jailed"`
+	HasHome       bool         `json:"hasHome"`
+	SpouseName    string       `json:"spouseName,omitempty"`
+	Parents       []string     `json:"parents,omitempty"`
+	Children      []string     `json:"children,omitempty"`
+	Traits        Traits       `json:"traits"`
+	Genome        PolicyGenome `json:"genome,omitempty"`
+	History       []string     `json:"history"`
+	Mind          *MindDetail  `json:"mind,omitempty"`
 }
 
 type SocietyContext struct {
@@ -400,6 +443,8 @@ type SocietyContext struct {
 	EngineerCount    int
 	ExecutiveCount   int
 	PoliceCount      int
+	WorkingAdults    int
+	FarmerCount      int
 }
 
 func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
@@ -413,36 +458,55 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 		scarcityBoost = (12 - ctx.FoodPerCapita) * 3.8
 	}
 
+	infraCrisis := ctx.Demand.PowerNeed > 0 || ctx.Demand.FusionNeed > 0 ||
+		ctx.Demand.OilRigNeed > 0 || ctx.Demand.GasStationNeed > 0 ||
+		ctx.Demand.FarmNeed > 0 || ctx.Demand.ResidentialCount == 0
 	builderPull := 6.0 + c.Traits.WorkEthic*18.0 + c.Traits.Ambition*16.0 + ctx.ConstructionDemand*48.0
-	if ctx.BuilderRatio > 0.22 {
-		builderPull -= (ctx.BuilderRatio - 0.22) * 120.0
+	if infraCrisis {
+		builderPull += 42.0
+	}
+	if ctx.BuilderRatio > 0.25 && !infraCrisis {
+		builderPull -= (ctx.BuilderRatio - 0.25) * 120.0
 	}
 	if ctx.ConstructionDemand <= 0.01 {
 		builderPull *= 0.35
 	}
+	if ctx.Demand.FarmCount > 0 && ctx.Demand.HousingDeficit < 4 {
+		builderPull -= scarcityBoost * 0.65
+	}
 
 	crimePull := 0.0
-	if c.Traits.Morality < 0.42 {
+	if c.Traits.Morality < 0.42 && ctx.Demand.Population >= 14 {
 		poverty := clamp((22-c.Wealth)/22.0, 0, 1)
-		deterrence := float64(ctx.Demand.PoliceCount) * 8.0
+		deterrence := float64(ctx.Demand.PoliceCount)*8 + math.Min(26, float64(ctx.PoliceCount)*4)
 		crimePull = (0.45-c.Traits.Morality)*95 + c.Traits.Ambition*24 + c.Traits.RiskTolerance*22 + ctx.Gini*38 + poverty*28 - deterrence
 	}
 
 	policeTarget := 1 + ctx.Demand.PoliceCount*3
-	guardPull := 6 + c.Traits.Morality*26 + c.Traits.RiskTolerance*18 + math.Min(55, ctx.CrimeRate*2.4)
-	if ctx.Demand.PoliceCount > 0 && ctx.PoliceCount < policeTarget {
-		guardPull += 26
-	} else if ctx.PoliceCount >= policeTarget+2 {
-		guardPull *= 0.45
+	guardPull := 0.0
+	if ctx.Demand.PoliceCount > 0 || ctx.CrimeRate >= 4.0 {
+		guardPull = 6 + c.Traits.Morality*26 + c.Traits.RiskTolerance*18 + math.Min(55, ctx.CrimeRate*2.6)
+		if ctx.Demand.PoliceCount > 0 && ctx.PoliceCount < policeTarget {
+			guardPull += 26
+		} else if ctx.PoliceCount >= policeTarget+2 {
+			guardPull *= 0.45
+		}
 	}
 
 	priestPull := 0.0
-	if c.Traits.Faith > 0.58 {
-		priestPull = (c.Traits.Faith-0.5)*95 + c.Traits.Social*24
+	if ctx.Demand.Population >= 12 {
+		if c.Traits.Faith > 0.56 {
+			priestPull = (c.Traits.Faith-0.48)*95 + c.Traits.Social*24
+		} else if c.ReligionID > 0 && c.Traits.Morality > 0.62 && c.Traits.Social > 0.52 {
+			priestPull = c.Traits.Morality*38 + c.Traits.Social*24
+		}
+		if c.ReligionID > 0 {
+			priestPull += 12
+		}
 	}
 
 	explorerPull := 0.0
-	if ctx.Era >= EraAgrarian && c.Traits.Curiosity > 0.48 {
+	if ctx.Era >= EraAgrarian && ctx.Demand.Population >= 18 && c.Traits.Curiosity > 0.48 {
 		explorerPull = (c.Traits.Curiosity-0.42)*85 + c.Traits.RiskTolerance*36
 		if ctx.Demand.DockCount > 0 {
 			explorerPull += 18
@@ -475,9 +539,10 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 		firePull = need + c.Traits.RiskTolerance*26 + c.Traits.WorkEthic*20 + c.Traits.Morality*12
 	}
 
+	eduSites := ctx.Demand.SchoolCount + ctx.Demand.UniversityCount
 	teacherPull := 0.0
-	if ctx.Demand.SchoolCount > 0 {
-		target := ctx.Demand.SchoolCount * 3
+	if eduSites > 0 {
+		target := eduSites * 3
 		need := 14.0
 		if ctx.TeacherCount < target {
 			need = 42.0 + float64(ctx.Demand.EducationPressure)*0.25
@@ -487,14 +552,18 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 		teacherPull = need + c.Traits.Social*22 + c.Traits.Curiosity*22 + eduBonus
 	}
 
+	powerSites := ctx.Demand.PowerPlantCount + ctx.Demand.FusionCount
 	engineerPull := 0.0
-	if ctx.Demand.FactoryCount > 0 || ctx.Demand.PowerPlantCount > 0 || ctx.Demand.OilRigCount > 0 {
-		target := ctx.Demand.FactoryCount*3 + ctx.Demand.PowerPlantCount*3 + ctx.Demand.OilRigCount*3
-		need := 16.0
+	if ctx.Demand.FactoryCount > 0 || powerSites > 0 || ctx.Demand.OilRigCount > 0 {
+		target := ctx.Demand.FactoryCount*3 + powerSites*4 + ctx.Demand.OilRigCount*3
+		need := 18.0
 		if ctx.EngineerCount < target {
-			need = 42.0
-			if ctx.Demand.Blackout || ctx.Demand.FuelShortage {
-				need += 24.0
+			need = 46.0
+			if ctx.Demand.Blackout {
+				need += 58.0
+			}
+			if ctx.Demand.FuelShortage {
+				need += 44.0
 			}
 		} else if ctx.EngineerCount >= target+3 {
 			need = 4.0
@@ -502,9 +571,10 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 		engineerPull = need + c.Traits.WorkEthic*26 + c.Traits.Curiosity*18 + eduBonus*0.8
 	}
 
+	bizSites := ctx.Demand.OfficeCount + ctx.Demand.GuildHallCount
 	execPull := 0.0
-	if ctx.Demand.OfficeCount > 0 {
-		target := ctx.Demand.OfficeCount * 5
+	if bizSites > 0 {
+		target := ctx.Demand.OfficeCount*5 + ctx.Demand.GuildHallCount*3
 		need := 18.0
 		if ctx.ExecutiveCount < target {
 			need = 40.0
@@ -515,16 +585,47 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 	}
 
 	traderPull := 16 + c.Traits.Social*28 + c.Traits.Ambition*32 + float64(ctx.Era)*5
+	if ctx.Demand.MallCount > 0 || ctx.Demand.MarketCount > 0 {
+		traderPull += 8
+	}
 	if ctx.Demand.GasStationCount > 0 && ctx.Demand.FuelShortage {
-		traderPull += 16
+		traderPull += 26
+	}
+
+	farmerPull := 0.0
+	if ctx.Demand.FarmCount > 0 {
+		farmerPull = 26 + c.Traits.WorkEthic*36 + c.Traits.Morality*10 + scarcityBoost*1.3
+		farmTarget := max(2, min(ctx.WorkingAdults/2, ctx.Demand.FarmCount*4))
+		if ctx.FoodPerCapita < 5 {
+			farmerPull += 16 + c.Traits.Morality*14
+			farmTarget = max(farmTarget, min(ctx.WorkingAdults*2/3, ctx.Demand.FarmCount*5))
+		}
+		if ctx.FarmerCount >= farmTarget && c.Profession != ProfFarmer {
+			farmerPull *= 0.30
+		} else if ctx.FarmerCount > farmTarget && c.Profession == ProfFarmer {
+			farmerPull *= 0.48
+		}
+	}
+
+	scholarPull := 8 + c.Traits.Curiosity*48 + c.Traits.WorkEthic*10
+	scholarPull -= scarcityBoost * 0.6
+	if ctx.Demand.CampfireCount > 0 || ctx.Demand.UniversityCount > 0 || ctx.Demand.LabCount > 0 {
+		scholarPull += 8 + math.Min(12, float64(ctx.Demand.LabCount*4+ctx.Demand.UniversityCount*2))
+	}
+
+	if !c.Genome.isZero() {
+		scholarPull += (c.Genome.InnovationDrive-0.5)*44 - (c.Genome.TraditionBias-0.5)*28
+		priestPull += (c.Genome.TraditionBias - 0.5) * 20.0
+		builderPull += (c.Genome.CivicDuty - 0.5) * 18.0
+		explorerPull += (c.Genome.MobilityDrive - 0.5) * 24.0
 	}
 
 	scores := map[Profession]float64{
 		ProfForager:     24 + (1-c.Traits.Ambition)*14 + c.Traits.RiskTolerance*12 + scarcityBoost,
-		ProfFarmer:      28 + c.Traits.WorkEthic*36 + c.Traits.Morality*10 + scarcityBoost*1.2,
+		ProfFarmer:      farmerPull,
 		ProfBuilder:     builderPull,
 		ProfTrader:      traderPull,
-		ProfScholar:     14 + c.Traits.Curiosity*48 + c.Traits.WorkEthic*10,
+		ProfScholar:     scholarPull,
 		ProfIdle:        (1-c.Traits.WorkEthic)*48 + (1-c.Traits.Ambition)*12 - scarcityBoost*0.6,
 		ProfCriminal:    crimePull,
 		ProfGuard:       guardPull,
@@ -539,11 +640,12 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 
 	bestProf := c.Profession
 	bestScore := -1e9
-	for prof, sc := range scores {
+	for prof := ProfForager; prof <= ProfExecutive; prof++ {
+		sc := scores[prof]
 		if sc <= 0 {
 			continue
 		}
-		val := sc + rng.Float64()*14
+		val := sc + c.choiceNoise(rng)*14
 		if val > bestScore {
 			bestScore = val
 			bestProf = prof
@@ -575,19 +677,29 @@ func (c *Citizen) DecideAction(
 	}
 
 	if c.AgeYears() < 15 {
+		if c.Food < 45 && c.FoodStock < 2 {
+			return ActForage
+		}
 		if c.Energy < 36 || routineDay == 6 {
 			return ActRest
 		}
-		if c.Food < 36 && c.FoodStock < 2 {
-			return ActForage
-		}
-		if c.AgeYears() >= 5 && ctx.Demand.SchoolCount > 0 && c.Education < 94 && routineDay < 5 {
+		if c.AgeYears() >= 5 && (ctx.Demand.SchoolCount > 0 || ctx.Demand.UniversityCount > 0) && c.Education < 94 && routineDay < 5 {
 			return ActAttendSchool
 		}
-		if routineDay == 5 || rng.Float64() < 0.6 {
+		if c.Leisure < 48 || routineDay == 5 {
+			return ActLeisure
+		}
+		if c.choiceNoise(rng) < 0.7 {
 			return ActSocialize
 		}
 		return ActWander
+	}
+
+	if c.Food < 37 && c.FoodStock < 1 && c.Energy >= 18 {
+		if c.Profession == ProfFarmer && ctx.Demand.FarmCount > 0 {
+			return ActFarm
+		}
+		return ActForage
 	}
 
 	var scores ActionScores
@@ -628,57 +740,72 @@ func (c *Citizen) DecideAction(
 
 	workDrive := (c.Traits.WorkEthic*56 + c.Traits.Ambition*20) * workRoutineMult
 	hasAnyBuildNeed := hasHouseNeed || hasCivicNeed || hasUpgradeNeed
+	infraCrisis := ctx.Demand.PowerNeed > 0 || ctx.Demand.FusionNeed > 0 ||
+		ctx.Demand.OilRigNeed > 0 || ctx.Demand.GasStationNeed > 0 || ctx.Demand.FarmNeed > 0
 
 	switch c.Profession {
 	case ProfFarmer:
-		farm := workDrive + 24*workRoutineMult + hungerUrgency*0.45
-		if season == "Winter" {
-			farm *= 0.48
+		if ctx.Demand.FarmCount > 0 {
+			farm := workDrive + 28*workRoutineMult + hungerUrgency*0.55
+			if season == "Winter" && ctx.Era < EraModern {
+				farm *= 0.78
+			}
+			if ctx.FoodPerCapita < 5 {
+				farm += (5-ctx.FoodPerCapita)*(3+c.Traits.Morality*3)
+			}
+			scores[ActFarm] = farm
+		} else {
+			scores[ActForage] += workDrive*0.8 + 18*workRoutineMult
 		}
-		scores[ActFarm] = farm
 	case ProfBuilder:
 		if hasAnyBuildNeed {
-			bld := workDrive + 28
+			bld := workDrive + 30
 			if hasHouseNeed {
 				bld += 28
 			} else if hasCivicNeed {
-				bld += 24
+				bld += 26
 			} else if hasUpgradeNeed {
 				bld += 16
 			}
+			if infraCrisis {
+				bld += 42
+			}
 			scores[ActBuild] = bld
-		} else {
+		} else if ctx.Demand.FarmCount > 0 {
 			scores[ActFarm] = workDrive*0.6 + 14*workRoutineMult
-			scores[ActForage] += 10 * workRoutineMult
+			scores[ActTrade] = workDrive*0.4 + c.Traits.Social*14*workRoutineMult
+		} else {
+			scores[ActForage] += 14 * workRoutineMult
 			scores[ActTrade] = workDrive*0.4 + c.Traits.Social*14*workRoutineMult
 		}
 	case ProfTrader:
-		scores[ActTrade] = workDrive + (c.Traits.Social*18+18)*workRoutineMult
+		trade := workDrive + (c.Traits.Social*18+18)*workRoutineMult
+		if ctx.Demand.MallCount > 0 {
+			trade += 10 * workRoutineMult
+		}
+		scores[ActTrade] = trade
 		if ctx.Demand.GasStationCount > 0 && ctx.Demand.CrudeStock > 0 {
-			gas := workDrive + 22*workRoutineMult
+			gas := workDrive + 24*workRoutineMult
 			if ctx.Demand.FuelShortage || ctx.Demand.FuelPressure >= 50 {
-				gas += 34
+				gas += 48
 			}
 			scores[ActWorkGas] = gas
 		}
-	case ProfScholar:
-		scores[ActStudy] = workDrive*0.75 + (c.Traits.Curiosity*38+18)*workRoutineMult
 	case ProfCriminal:
 		scores[ActSteal] = 36 + (1-c.Traits.Morality)*44 + c.Traits.RiskTolerance*18 + ctx.Gini*20
 	case ProfGuard:
 		scores[ActPatrol] = workDrive*0.85 + c.Traits.Morality*26 + 20 + math.Min(30, ctx.CrimeRate*1.5)
 	case ProfPriest:
 		preach := workDrive*0.65 + c.Traits.Faith*46 + c.Traits.Social*16
+		if c.ReligionID > 0 {
+			preach += 10
+		}
 		if isRestDay {
 			preach += 22
 		}
 		scores[ActPreach] = preach
 	case ProfExplorer:
-		if ctx.Era >= EraAgrarian && c.Food > 45 && c.Health > 60 {
-			scores[ActSail] = 44 + c.Traits.Curiosity*38 + c.Traits.RiskTolerance*26
-		} else {
-			scores[ActForage] += 16
-		}
+		scores[ActForage] += 12
 	case ProfDoctor:
 		heal := workDrive*0.85 + c.Traits.Morality*22 + 22
 		if hasSickOnIsland {
@@ -694,31 +821,31 @@ func (c *Citizen) DecideAction(
 	case ProfTeacher:
 		scores[ActTeach] = workDrive*0.8 + (c.Traits.Social*20+c.Traits.Curiosity*20+24)*workRoutineMult
 	case ProfEngineer:
-		if ctx.Demand.PowerPlantCount > 0 {
+		if ctx.Demand.PowerPlantCount > 0 || ctx.Demand.FusionCount > 0 {
 			pwr := workDrive + 24*workRoutineMult
 			if ctx.Demand.Blackout {
-				pwr += 55
+				pwr += 75
 			}
 			scores[ActWorkPower] = pwr
 		}
 		if ctx.Demand.OilRigCount > 0 {
 			oil := workDrive + 26*workRoutineMult
-			if ctx.Demand.FuelShortage || ctx.Demand.CrudeStock < 40 {
-				oil += 42
+			if ctx.Demand.FuelShortage || ctx.Demand.CrudeStock < 50 {
+				oil += 58
 			}
 			scores[ActWorkOil] = oil
 		}
-		if ctx.Demand.GasStationCount > 0 && ctx.Demand.CrudeStock > 6 && ctx.Demand.FuelShortage {
-			scores[ActWorkGas] = workDrive + 40
+		if ctx.Demand.GasStationCount > 0 && ctx.Demand.CrudeStock > 4 && ctx.Demand.FuelShortage {
+			scores[ActWorkGas] = workDrive + 55
 		}
 		if ctx.Demand.FactoryCount > 0 {
 			scores[ActWorkFactory] = workDrive + 24*workRoutineMult
 		}
-		if ctx.Demand.PowerPlantCount == 0 && ctx.Demand.OilRigCount == 0 && ctx.Demand.FactoryCount == 0 {
-			scores[ActBuild] = workDrive + 14
+		if ctx.Demand.PowerPlantCount == 0 && ctx.Demand.FusionCount == 0 && ctx.Demand.OilRigCount == 0 && ctx.Demand.FactoryCount == 0 {
+			scores[ActBuild] = workDrive + 18
 		}
 	case ProfExecutive:
-		if ctx.Demand.OfficeCount > 0 {
+		if ctx.Demand.OfficeCount > 0 || ctx.Demand.GuildHallCount > 0 {
 			scores[ActWorkOffice] = workDrive + (c.Traits.Ambition*26+28)*workRoutineMult
 		} else {
 			scores[ActTrade] = workDrive + 18*workRoutineMult
@@ -729,14 +856,14 @@ func (c *Citizen) DecideAction(
 		scores[ActFightFire] = math.Max(scores[ActFightFire], 66+c.Traits.Morality*20)
 	}
 
-	if c.Profession != ProfGuard && c.Traits.Morality < 0.30 && c.Wealth < 8 && c.FoodStock < 4 {
+	if c.Profession != ProfGuard && ctx.Demand.Population >= 14 && c.Traits.Morality < 0.30 && c.Wealth < 8 && c.FoodStock < 4 {
 		scores[ActSteal] = math.Max(scores[ActSteal], 48+(0.35-c.Traits.Morality)*65+ctx.Gini*25)
 	}
 
 	if c.HomeID == 0 && hasHouseNeed && c.Food > 40 {
-		bld := 56 + c.Traits.Ambition*20 + c.Traits.Social*12
-		if season == "Winter" {
-			bld += 18
+		bld := 58 + c.Traits.Ambition*20 + c.Traits.Social*12
+		if season == "Winter" || ctx.Demand.ResidentialCount == 0 {
+			bld += 22
 		}
 		scores[ActBuild] = math.Max(scores[ActBuild], bld)
 	} else if c.HomeID > 0 && hasUpgradeNeed && c.Wealth > 35 && c.Food > 50 && !isSocialDay {
@@ -747,28 +874,49 @@ func (c *Citizen) DecideAction(
 		scores[ActBuild] += 36
 	}
 
-	socialScore := c.Traits.Social*42 + 12
+	leisureScore := (100.0 - c.Leisure) * 1.1
+	if ctx.Demand.EntertainmentCount() > 0 {
+		leisureScore += math.Min(18, float64(ctx.Demand.EntertainmentCount())*4.5)
+	}
+	if !c.Genome.isZero() {
+		leisureScore += (c.Genome.LeisureDrive - 0.5) * 24.0
+	}
+	scores[ActLeisure] = math.Max(0, leisureScore)
+
+	socialScore := c.Traits.Social*38 + 10
 	if c.SpouseID == 0 && c.AgeYears() >= 18 && c.AgeYears() <= 50 {
-		socialScore += 26
+		socialScore += 28
 	}
 	if isSocialDay {
-		socialScore += 42
+		socialScore += 32
 		if c.SpouseID == 0 && c.AgeYears() >= 18 && c.AgeYears() <= 50 {
-			socialScore += 28
+			socialScore += 24
 		}
 	} else if isRestDay {
-		socialScore += 18
+		socialScore += 14
 	}
 	scores[ActSocialize] = socialScore
 
-	wanderScore := (1-c.Traits.WorkEthic)*32 + c.Traits.Curiosity*14
-	if isRestDay || isSocialDay {
-		wanderScore += 16
-	}
+	wanderScore := (1-c.Traits.WorkEthic)*16 + c.Traits.Curiosity*6
 	if c.Profession == ProfIdle {
-		wanderScore += 20
+		wanderScore += 14
 	}
 	scores[ActWander] = wanderScore
+
+	// Research competes with ordinary life for every adult's time.
+	if c.Food >= 50 && c.Energy >= 30 {
+		study := (c.Traits.Curiosity-0.42)*82 + c.Education*0.15
+		if c.Profession == ProfScholar {
+			study += (22 + workDrive*0.60) * workRoutineMult
+		}
+		if ctx.Demand.SchoolCount+ctx.Demand.UniversityCount+ctx.Demand.LabCount > 0 {
+			study += 9
+		}
+		scores[ActStudy] = math.Max(0, study)
+	}
+
+	applyScheduleBias(c, routineDay, &scores)
+	applyGenomeToScores(c, &scores)
 
 	if modFn != nil {
 		modFn(&scores)
@@ -778,16 +926,49 @@ func (c *Citizen) DecideAction(
 		scores[ActBuild] = 0
 	}
 
-	best := ActIdle
-	bestScore := -1e9
+	best, alternative := ActIdle, ActIdle
+	bestScore, alternativeScore := -1e9, -1e9
+	var hidden [mindHidden]float32
+	if c.Mind != nil {
+		hidden = c.Mind.hidden(c.mindContext())
+	}
 	for act := Action(1); act < ActionCount; act++ {
 		if act == ActJailed || scores[act] <= 0 {
 			continue
 		}
-		v := scores[act] + rng.Float64()*6
+		v := scores[act]
+		if c.Mind == nil {
+			v += rng.Float64() * 6
+		} else {
+			v += c.Mind.roll() * 8
+			if arm := mindArm(act); arm >= 0 {
+				v += clamp(float64(c.Mind.predict(arm, hidden))*14, -12, 12)
+			}
+		}
 		if v > bestScore {
-			bestScore = v
-			best = act
+			alternative, alternativeScore = best, bestScore
+			best, bestScore = act, v
+		} else if v > alternativeScore {
+			alternative, alternativeScore = act, v
+		}
+	}
+	if c.Mind != nil {
+		c.Mind.LastChoice = best.String()
+		c.Mind.Alternative = ""
+		if alternative != ActIdle {
+			c.Mind.Alternative = alternative.String()
+		}
+		switch best {
+		case ActSail:
+			c.Mind.Reason = "Weighed curiosity, ties at home, and the prospect of leaving"
+		case ActAttack, ActReconcile:
+			c.Mind.Reason = "Responded to a personal grievance"
+		case ActWorkshop:
+			c.Mind.Reason = "Saw an opportunity to make or sell goods"
+		case ActRest, ActForage, ActFarm:
+			c.Mind.Reason = "Balanced energy and food supplies against other goals"
+		default:
+			c.Mind.Reason = "Weighed personal interests, local opportunities, and past experience"
 		}
 	}
 	return best
@@ -797,7 +978,18 @@ func canWalkOnFoot(w *world.World, x, y int) bool {
 	return w.IsWalkable(x, y) || w.IsBridge(x, y)
 }
 
+func syncRiverBoatState(w *world.World, c *Citizen) {
+	t := w.At(int(math.Round(c.X)), int(math.Round(c.Y)))
+	if t != nil && t.Biome == world.BiomeRiver && !t.HasBridge {
+		c.RiverBoat = true
+	} else {
+		c.RiverBoat = false
+	}
+}
+
 func moveToward(w *world.World, c *Citizen, tx, ty, step float64) {
+	defer syncRiverBoatState(w, c)
+
 	dx := tx - c.X
 	dy := ty - c.Y
 	dist := math.Hypot(dx, dy)
@@ -826,7 +1018,6 @@ func moveToward(w *world.World, c *Citizen, tx, ty, step float64) {
 	if canWalkOnFoot(w, rx, ry) {
 		c.X = nx
 		c.Y = ny
-		c.RiverBoat = false
 		return
 	}
 
@@ -856,7 +1047,6 @@ func moveToward(w *world.World, c *Citizen, tx, ty, step float64) {
 				s := math.Min(step, ad)
 				c.X += (adx / ad) * s
 				c.Y += (ady / ad) * s
-				c.RiverBoat = false
 				return
 			}
 		}
@@ -880,7 +1070,6 @@ func moveToward(w *world.World, c *Citizen, tx, ty, step float64) {
 					if canWalkOnFoot(w, int(math.Round(candX)), int(math.Round(candY))) {
 						c.X = candX
 						c.Y = candY
-						c.RiverBoat = false
 						return
 					}
 				}
@@ -901,13 +1090,12 @@ func moveToward(w *world.World, c *Citizen, tx, ty, step float64) {
 	}
 
 	baseAng := math.Atan2(dy, dx)
-	for _, offset := range []float64{0.6, -0.6, 1.15, -1.15} {
+	for _, offset := range []float64{0.6, -0.6, 1.15, -1.15, 1.7, -1.7} {
 		candX := c.X + math.Cos(baseAng+offset)*step
 		candY := c.Y + math.Sin(baseAng+offset)*step
 		if canWalkOnFoot(w, int(math.Round(candX)), int(math.Round(candY))) {
 			c.X = candX
 			c.Y = candY
-			c.RiverBoat = false
 			return
 		}
 	}
@@ -930,8 +1118,14 @@ func moveBoatToward(w *world.World, c *Citizen, tx, ty, step float64) {
 		if t == nil {
 			return false
 		}
-		if t.Biome <= world.BiomeShallowWater || t.Biome == world.BiomeRiver {
+		if w.IsWater(rx, ry) {
 			return true
+		}
+		if t.Biome == world.BiomeRiver {
+			return false
+		}
+		if c.ReturningHome {
+			return t.IslandID > 0 && w.IsBuildable(rx, ry)
 		}
 		return t.IslandID > 0 && t.IslandID != c.IslandID && w.IsBuildable(rx, ry)
 	}

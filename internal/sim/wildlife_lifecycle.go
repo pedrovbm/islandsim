@@ -1,0 +1,579 @@
+package sim
+
+import (
+	"math"
+
+	"islandsim/internal/world"
+)
+
+type grassUse struct {
+	Missing float64 `json:"missing"`
+	At      uint64  `json:"at"`
+}
+
+func (e *Engine) grassAtLocked(x, y int) (int, float64, float64) {
+	return e.animalFoodAtLocked(x, y, "herbivore")
+}
+
+// Resource keys occupy separate ranges in the persisted forage map.
+func (e *Engine) animalFoodAtLocked(x, y int, diet string) (int, float64, float64) {
+	tile := e.world.At(x, y)
+	if tile == nil {
+		return 0, 0, 0
+	}
+	index := y*e.world.Width + x
+	capacity, regrowth := 0.0, 0.18
+	switch diet {
+	case "small game":
+		index += 3 * len(e.world.Tiles)
+		regrowth = 0.009
+		if (tile.Biome == world.BiomeForest || tile.Biome == world.BiomePlains) &&
+			e.buildingByTile[y*e.world.Width+x] == nil {
+			capacity = 1.08
+		}
+	case "planktivore":
+		index += 2 * len(e.world.Tiles)
+		regrowth = 0.10
+		if tile.Biome == world.BiomeShallowWater {
+			capacity = 3.4
+		} else if tile.Biome == world.BiomeDeepWater {
+			capacity = 0.65
+		}
+	default:
+		if !e.world.IsWalkable(x, y) || e.buildingByTile[index] != nil || e.roadByTile[index] != nil {
+			return index, 0, 0
+		}
+		if diet == "insectivore" {
+			index += len(e.world.Tiles)
+			regrowth = 0.09
+			switch tile.Biome {
+			case world.BiomeHills, world.BiomeForest:
+				capacity = 2.3
+			case world.BiomePlains:
+				capacity = 0.9
+			}
+		} else {
+			switch tile.Biome {
+			case world.BiomePlains:
+				capacity = 5
+			case world.BiomeForest, world.BiomeHills:
+				capacity = 2.8
+			case world.BiomeSand:
+				capacity = 0.8
+			}
+		}
+	}
+	if seasonForDay(e.day) == "Winter" {
+		regrowth *= 0.4
+	}
+	use := e.wildGrass[index]
+	elapsed := float64(e.tick - min(e.tick, use.At))
+	return index, capacity, math.Max(0, capacity-math.Max(0, use.Missing-elapsed*regrowth))
+}
+
+func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, sites wildlifeSettlements) {
+	kind := kindForAnimal(a.Species)
+	a.AgeDays++
+	metabolism := 3.5
+	if kind.diet == "carnivore" {
+		metabolism = 1.8
+	}
+	if kind.class == "reptile" {
+		metabolism *= 0.64
+	}
+	if kind.class == "fish" {
+		metabolism *= 0.80
+	}
+	switch a.Species {
+	case "fox", "hawk", "cod":
+		metabolism *= 0.58
+	case "wolf":
+		metabolism *= 0.78
+	}
+	a.Brain.Satiety = math.Max(0, a.Brain.Satiety-metabolism)
+	if a.Pregnancy != nil {
+		a.Brain.Satiety = math.Max(0, a.Brain.Satiety-0.6)
+	}
+	if a.Brain.Satiety <= 0 {
+		a.Brain.Health -= 3
+	} else if a.Brain.Satiety > 40 {
+		a.Brain.Health = math.Min(100, a.Brain.Health+0.6)
+	}
+	if a.AgeDays >= kind.maxAge || a.Brain.Health <= 0 {
+		e.leaveWildlifeCarrionLocked(a)
+		a.Brain.Health = 0
+		return
+	}
+	owner := e.citizenByID[a.OwnerID]
+	if owner != nil && owner.Health > 0 {
+		x, y := int(math.Round(owner.X)), int(math.Round(owner.Y))
+		if owner.OnBoat && (a.Traveling || (a.IslandID == owner.IslandID && animalDistance(a.X, a.Y, x, y) <= 9)) {
+			a.Traveling = true
+			a.X, a.Y = x, y
+			a.Brain.Behavior = "Traveling with companion"
+			e.feedCompanionLocked(a, owner, kind)
+			return
+		}
+		if a.Traveling && !owner.OnBoat {
+			if tile := e.world.At(x, y); tile != nil && tile.IslandID == owner.IslandID && e.world.IsBuildable(x, y) {
+				a.X, a.Y, a.IslandID = x, y, owner.IslandID
+				a.Traveling = false
+			} else {
+				return
+			}
+		}
+	} else if a.Traveling {
+		a.Traveling = false
+		x, y, ok := e.world.FindCoastNear(a.X, a.Y, a.IslandID)
+		if !ok {
+			a.Brain.Health = 0
+			return
+		}
+		a.X, a.Y = x, y
+	}
+
+	if e.stepAnimalDispersalLocked(a, kind, grid) || e.stepLandDispersalLocked(a, kind, grid, sites.barriers) {
+		return
+	}
+
+	var predator *Animal
+	threatDist := 10
+	nearbyAnimals(grid, a, 3, func(other *Animal, dist int) {
+		if dist < threatDist && other.OwnerID == 0 && other.Brain.Satiety < 72 && animalCanPreyOn(other, a) && !e.smallPreyHasCoverLocked(a) {
+			predator, threatDist = other, dist
+		}
+	})
+	if predator != nil && threatDist > 0 && a.roll() > a.Brain.Boldness*0.45 {
+		a.Brain.Behavior = "Fleeing a predator"
+		e.moveAnimalWithBarriersLocked(a, 2*a.X-predator.X, 2*a.Y-predator.Y, sites.barriers)
+		return
+	}
+
+	if owner == nil || owner.Health <= 0 || owner.IslandID != a.IslandID {
+		a.OwnerID = 0
+		owner = nil
+	} else if owner.OnBoat {
+		owner = nil
+	}
+	if a.Brain.Satiety < 72 && kind.diet == "carnivore" {
+		if a.Brain.MeatCache >= 1 {
+			a.Brain.MeatCache--
+			a.Brain.LastMeatMeal = e.tick
+			a.Brain.Satiety = math.Min(100, a.Brain.Satiety+27)
+			a.Brain.Behavior = "Eating meat"
+			return
+		}
+		if owner != nil && animalDistance(a.X, a.Y, int(math.Round(owner.X)), int(math.Round(owner.Y))) <= 9 &&
+			e.feedCompanionLocked(a, owner, kind) {
+			return
+		}
+		huntThreshold := 55.0
+		if a.Species == "wolf" || a.Species == "dog" {
+			huntThreshold = 66
+		}
+		if a.Brain.Satiety < huntThreshold {
+			if e.seekWildlifeCarrionLocked(a, sites.barriers) {
+				return
+			}
+			if a.Brain.Satiety < 28 && (a.Species == "hawk" || a.Species == "fox" || a.Species == "wolf") &&
+				e.seekAnimalFoodLocked(a, animalKind{diet: "small game"}, sites.barriers) {
+				return
+			}
+			if e.seekPreyLocked(a, grid, sites.barriers) || e.seekHumanPreyLocked(a, sites) {
+				return
+			}
+			if a.Brain.Satiety < 40 && (a.Species == "fox" || a.Species == "hawk" || a.Species == "wolf") &&
+				e.seekAnimalFoodLocked(a, animalKind{diet: "small game"}, sites.barriers) {
+				return
+			}
+		}
+	}
+	if a.Brain.Satiety < 75 && kind.diet != "carnivore" {
+		if e.seekCropsLocked(a, sites) || e.seekAnimalFoodLocked(a, kind, sites.barriers) {
+			return
+		}
+	}
+
+	if kind.diet == "omnivore" && a.Brain.Satiety < 40 && e.seekPreyLocked(a, grid, sites.barriers) {
+		return
+	}
+
+	if owner != nil {
+		x, y := int(math.Round(owner.X)), int(math.Round(owner.Y))
+		if animalDistance(a.X, a.Y, x, y) > 4 {
+			a.Brain.Behavior = "Following companion"
+			e.moveAnimalWithBarriersLocked(a, x, y, sites.barriers)
+		} else {
+			a.Brain.Behavior = "Resting near companion"
+		}
+		return
+	}
+	if (a.Species == "wolf" || a.Species == "dog") && a.Brain.Satiety > 55 {
+		var packmate *Animal
+		best := 401
+		nearbyAnimals(grid, a, 20, func(other *Animal, dist int) {
+			if other.ID < a.ID && other.OwnerID == 0 && other.Brain.Satiety > 35 && breedsTogether(a, other) && dist < best {
+				packmate, best = other, dist
+			}
+		})
+		if packmate != nil && best > 9 {
+			a.Brain.Behavior = "Keeping with the pack"
+			e.moveAnimalWithBarriersLocked(a, packmate.X, packmate.Y, sites.barriers)
+			return
+		}
+	}
+	if a.roll() < 0.60 {
+		a.Brain.Behavior = "Roaming"
+		x, y := a.X+int(a.roll()*3)-1, a.Y+int(a.roll()*3)-1
+		if a.Species == "pheasant" || a.Species == "lizard" {
+			tile := e.world.At(x, y)
+			if tile == nil || (tile.Biome != kind.habitat && a.roll() < 0.90) {
+				return
+			}
+		}
+		e.moveAnimalWithBarriersLocked(a, x, y, sites.barriers)
+	} else {
+		a.Brain.Behavior = "Resting"
+	}
+}
+
+func (e *Engine) feedCompanionLocked(a *Animal, owner *Citizen, kind animalKind) bool {
+	if a.Brain.Satiety >= 72 || kind.diet != "carnivore" || owner.MeatStock < 1 {
+		return false
+	}
+	owner.MeatStock--
+	a.Brain.Satiety = math.Min(100, a.Brain.Satiety+27)
+	a.Brain.Behavior = "Eating provisions from companion"
+	return true
+}
+
+func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers map[int]*Building) bool {
+	foraging, searching := "Grazing", "Seeking grass"
+	switch kind.diet {
+	case "planktivore":
+		foraging, searching = "Feeding on plankton", "Seeking plankton"
+	case "small game":
+		foraging, searching = "Catching small prey", "Looking for small prey"
+	case "insectivore":
+		foraging, searching = "Eating insects", "Seeking insects"
+	}
+	index, capacity, available := e.animalFoodAtLocked(a.X, a.Y, kind.diet)
+	if available >= 0.68 {
+		taken := math.Min(0.85, available)
+		e.wildGrass[index] = grassUse{Missing: capacity - available + taken, At: e.tick}
+		a.Brain.Satiety = math.Min(100, a.Brain.Satiety+taken*22)
+		if kind.diet == "small game" {
+			a.Brain.LastMeatMeal = e.tick
+		}
+		a.Brain.Behavior = foraging
+		return true
+	}
+	best := 0.0
+	x, y := a.X, a.Y
+	for dy := -3; dy <= 3; dy++ {
+		for dx := -3; dx <= 3; dx++ {
+			tx, ty := a.X+dx, a.Y+dy
+			tile := e.world.At(tx, ty)
+			if tile == nil || tile.IslandID != a.IslandID {
+				continue
+			}
+			_, _, available := e.animalFoodAtLocked(tx, ty, kind.diet)
+			score := available - float64(dx*dx+dy*dy)*0.16
+			if (a.Species == "pheasant" || a.Species == "lizard") && tile.Biome == kind.habitat {
+				score += 2.2
+			}
+			if available >= 0.55 && score > best {
+				best, x, y = score, tx, ty
+			}
+		}
+	}
+	if best <= 0 {
+		return false
+	}
+	if a.X == x && a.Y == y {
+		// A marginal patch can still supply a small meal.
+		taken := math.Min(0.85, available)
+		e.wildGrass[index] = grassUse{Missing: capacity - available + taken, At: e.tick}
+		a.Brain.Satiety = math.Min(100, a.Brain.Satiety+taken*22)
+		a.Brain.Behavior = foraging
+	} else {
+		a.Brain.Behavior = searching
+		e.moveAnimalWithBarriersLocked(a, x, y, barriers)
+	}
+	return true
+}
+
+func animalCanPreyOn(predator, prey *Animal) bool {
+	switch predator.Species {
+	case "wolf", "dog":
+		return prey.Species == "deer" || prey.Species == "goat" || prey.Species == "boar"
+	case "fox":
+		return prey.Species == "rabbit" || prey.Species == "lizard" || (prey.Species == "pheasant" && prey.AgeDays < 190)
+	case "hawk":
+		return prey.Species == "rabbit" || prey.Species == "lizard" || prey.Species == "pheasant"
+	case "boar":
+		return prey.Species == "rabbit" && prey.AgeDays < 60
+	case "cod":
+		return prey.Species == "herring"
+	default:
+		return false
+	}
+}
+
+func (e *Engine) smallPreyHasCoverLocked(prey *Animal) bool {
+	tile := e.world.At(prey.X, prey.Y)
+	if tile == nil {
+		return false
+	}
+	switch prey.Species {
+	case "lizard":
+		return tile.Biome == world.BiomeHills || (tile.Biome == world.BiomeForest && (tile.X+tile.Y)%3 != 0)
+	case "pheasant":
+		return tile.Biome == world.BiomeForest
+	case "rabbit":
+		// Established burrows are spread over dry grassland, away from buildings.
+		return tile.Biome == world.BiomePlains && (tile.X/3+tile.Y/3)%3 != 0 &&
+			e.buildingByTile[tile.Y*e.world.Width+tile.X] == nil
+	default:
+		return false
+	}
+}
+
+func (e *Engine) seekPreyLocked(a *Animal, grid map[animalCell][]*Animal, barriers map[int]*Building) bool {
+	radius := 24
+	switch a.Species {
+	case "boar":
+		radius = 6
+	case "cod":
+		radius = 12
+	case "hawk", "fox":
+		radius = 20
+	}
+	best := radius*radius + 1
+	var prey *Animal
+	opportunities := 0
+	nearbyAnimals(grid, a, radius, func(other *Animal, dist int) {
+		if other.OwnerID == 0 && other.Brain.Dispersal == nil && animalCanPreyOn(a, other) && !e.smallPreyHasCoverLocked(other) {
+			opportunities++
+			if dist < best && (other.ID != a.Brain.AvoidPreyID || a.Brain.AvoidPreyUntil <= e.tick) {
+				best, prey = dist, other
+			}
+		}
+	})
+	if prey == nil {
+		return false
+	}
+	a.Brain.Behavior = "Hunting"
+	if best > 4 {
+		x, y := a.X, a.Y
+		e.moveAnimalWithBarriersLocked(a, prey.X, prey.Y, barriers)
+		if a.Species != "boar" && best > 9 {
+			e.moveAnimalWithBarriersLocked(a, prey.X, prey.Y, barriers)
+		}
+		if x == a.X && y == a.Y {
+			a.Brain.AvoidPreyID, a.Brain.AvoidPreyUntil = prey.ID, e.tick+12
+			return false
+		}
+	} else {
+		chance := (0.22 + a.Brain.Boldness*0.24) * clamp(0.30+float64(opportunities)*0.09, 0.35, 1)
+		tile := e.world.At(prey.X, prey.Y)
+		// Cover and school dispersal give prey a chance to recover and breed.
+		if tile != nil && (tile.Biome == world.BiomeForest || tile.Biome == world.BiomeHills) {
+			chance *= 0.64
+			if (prey.Species == "lizard" && tile.Biome == world.BiomeHills) || prey.Species == "pheasant" || prey.Species == "rabbit" {
+				chance *= 0.48
+			}
+		}
+		if prey.Brain.Behavior == "Fleeing a predator" {
+			chance *= 0.55
+		}
+		if a.roll() > chance {
+			if opportunities < 4 && a.roll() < 0.36 {
+				a.Brain.AvoidPreyID, a.Brain.AvoidPreyUntil = prey.ID, e.tick+7
+			}
+			return true
+		}
+		prey.Brain.Health -= 49
+		if prey.Brain.Health <= 0 {
+			a.Brain.LastMeatMeal = e.tick
+			a.Brain.MeatCache += 9
+			if prey.Species == "deer" || prey.Species == "goat" || prey.Species == "boar" {
+				a.Brain.MeatCache += 12
+			}
+			nearbyAnimals(grid, a, 6, func(other *Animal, _ int) {
+				if other.Brain.Satiety < 66 && other.Brain.MeatCache < 2 &&
+					breedsTogether(a, other) && a.Brain.MeatCache >= 6 {
+					a.Brain.MeatCache -= 4
+					other.Brain.MeatCache += 4
+				}
+			})
+			a.Brain.Satiety = math.Min(100, a.Brain.Satiety+25)
+		}
+	}
+	return true
+}
+
+func (e *Engine) moveAnimalWithBarriersLocked(a *Animal, tx, ty int, barriers map[int]*Building) {
+	class := kindForAnimal(a.Species).class
+	dx, dy := max(-1, min(1, tx-a.X)), max(-1, min(1, ty-a.Y))
+	for _, step := range [3][2]int{{dx, dy}, {dx, 0}, {0, dy}} {
+		x, y := a.X+step[0], a.Y+step[1]
+		if x == a.X && y == a.Y {
+			continue
+		}
+		tile := e.world.At(x, y)
+		if class == "fish" {
+			if e.world.IsWater(x, y) {
+				a.X, a.Y, a.IslandID = x, y, tile.IslandID
+				return
+			}
+			continue
+		}
+		if tile == nil || tile.IslandID != a.IslandID || (class != "bird" && !e.world.IsWalkable(x, y)) {
+			continue
+		}
+		key := y*e.world.Width + x
+		if class != "bird" {
+			if barrier := barriers[key]; barrier != nil && barrier.Fortification.Condition > 0 && a.OwnerID == 0 {
+				if a.Species == "boar" && barrier.Level == 1 && e.tick >= a.Brain.NextImpact {
+					a.Brain.NextImpact = e.tick + 20
+					state := *barrier.Fortification
+					state.Condition = max(0, state.Condition-5)
+					barrier.Fortification = &state
+				}
+				continue
+			}
+			if b := e.buildingByTile[key]; b != nil {
+				if a.OwnerID == 0 && (a.Species == "boar" || a.Species == "deer") &&
+					e.tick >= a.Brain.NextImpact && a.roll() < 0.16 {
+					a.Brain.NextImpact = e.tick + 30
+					e.damageFromWildlifeLocked(a, b, 5+a.Brain.Boldness*3)
+				}
+				continue
+			}
+		}
+		a.X, a.Y = x, y
+		return
+	}
+}
+
+func breedsTogether(a, b *Animal) bool {
+	canines := (a.Species == "wolf" || a.Species == "dog") && (b.Species == "wolf" || b.Species == "dog")
+	if canines {
+		return (a.DomesticGeneration > 0) == (b.DomesticGeneration > 0)
+	}
+	return a.Species == b.Species
+}
+
+func closeAnimalKin(a, b *Animal) bool {
+	return a.FatherID == b.ID || a.MotherID == b.ID || b.FatherID == a.ID || b.MotherID == a.ID ||
+		(a.MotherID > 0 && a.MotherID == b.MotherID) || (a.FatherID > 0 && a.FatherID == b.FatherID)
+}
+
+func (e *Engine) findAnimalMateLocked(female *Animal, grid map[animalCell][]*Animal, barriers map[int]*Building) {
+	kind := kindForAnimal(female.Species)
+	if female.AgeDays < kind.maturity || female.Brain.Health < 55 || female.Brain.Satiety < 46 || female.NextMateDay > e.tick {
+		return
+	}
+	var mate *Animal
+	radius := 5
+	if kind.diet == "carnivore" {
+		radius = 25
+	} else if kind.class == "fish" || kind.class == "bird" {
+		radius = 18
+	} else if female.Species == "rabbit" || kind.class == "reptile" {
+		radius = 9
+	}
+	best, nearby, preyNearby := radius*radius+1, 0, 0
+	territory := 12 * 12
+	if female.Species == "hawk" || female.Species == "wolf" {
+		territory = 22 * 22
+	}
+	nearbyAnimals(grid, female, radius, func(other *Animal, dist int) {
+		if !breedsTogether(female, other) {
+			if animalCanPreyOn(female, other) && other.OwnerID == 0 {
+				preyNearby++
+			}
+			return
+		}
+		if kind.diet != "carnivore" || dist <= territory {
+			nearby++
+		}
+		if dist < best && other.Sex == "male" && other.AgeDays >= kindForAnimal(other.Species).maturity &&
+			other.Brain.Health >= 55 && other.Brain.Satiety >= 42 && other.NextMateDay <= e.tick &&
+			other.Brain.Dispersal == nil && !closeAnimalKin(female, other) {
+			best, mate = dist, other
+		}
+	})
+	if mate == nil {
+		return
+	}
+	if best > 4 {
+		female.Brain.Behavior = "Seeking a mate"
+		e.moveAnimalWithBarriersLocked(female, mate.X, mate.Y, barriers)
+		if kind.diet == "carnivore" {
+			e.moveAnimalWithBarriersLocked(female, mate.X, mate.Y, barriers)
+		}
+		return
+	}
+	crowding := 3.2
+	if female.Species == "tortoise" {
+		crowding = 2.1
+	}
+	chance := 0.46
+	if kind.diet == "carnivore" {
+		crowding, chance = 6, 0.66
+		if female.Species == "fox" {
+			crowding, chance = 3.5, 0.56
+		} else if female.Species == "hawk" {
+			crowding, chance = 2.8, 0.48
+		} else if female.Species == "wolf" {
+			crowding, chance = 5.2, 0.63
+		}
+	} else if kind.class == "fish" {
+		crowding = 4.5
+	}
+	condition := math.Min(female.Brain.Satiety, mate.Brain.Satiety) / 100
+	if female.DomesticGeneration == 0 && (female.Species == "wolf" || female.Species == "fox" || female.Species == "hawk") {
+		// Predators reproduce more readily where several prey animals can support a litter.
+		foodForYoung := (float64(preyNearby) + 1.5) / (float64(nearby)*1.7 + 3)
+		condition *= clamp(foodForYoung, 0.10, 1)
+		if female.Brain.LastMeatMeal == 0 || e.tick-female.Brain.LastMeatMeal > 150 {
+			condition *= 0.28
+		}
+	}
+	if female.roll() > chance*condition/(1+math.Pow(float64(nearby)/crowding, 2)) {
+		return
+	}
+
+	domestic := 0
+	if female.DomesticGeneration > 0 && mate.DomesticGeneration > 0 {
+		domestic = min(female.DomesticGeneration, mate.DomesticGeneration) + 1
+	}
+	female.Pregnancy = &AnimalPregnancy{
+		Due: e.tick + uint64(kind.gestation), FatherID: mate.ID,
+		Generation: max(female.Generation, mate.Generation) + 1, DomesticGeneration: domestic,
+		Boldness: clamp((female.Brain.Boldness+mate.Brain.Boldness)/2+(female.roll()-0.5)*0.18, 0.05, 0.95),
+	}
+	female.NextMateDay = e.tick + uint64(kind.birthInterval)
+	mate.NextMateDay = e.tick + uint64(kind.gestation/3+12)
+	female.Brain.Behavior = "Mating"
+}
+
+func (e *Engine) deliverAnimalLocked(mother *Animal) *Animal {
+	pregnancy := mother.Pregnancy
+	species := mother.Species
+	if (species == "wolf" || species == "dog") && pregnancy.DomesticGeneration >= dogGenerations {
+		species = "dog"
+	}
+	child := e.newAnimalLocked(kindForAnimal(species), mother.X, mother.Y, mother.IslandID)
+	child.Generation, child.DomesticGeneration = pregnancy.Generation, pregnancy.DomesticGeneration
+	child.MotherID, child.FatherID = mother.ID, pregnancy.FatherID
+	child.Brain.Boldness = pregnancy.Boldness
+	if child.DomesticGeneration > 0 {
+		child.OwnerID = mother.OwnerID
+	}
+	mother.Pregnancy = nil
+	mother.Brain.Behavior = "Caring for offspring"
+	return child
+}

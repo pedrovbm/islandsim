@@ -24,14 +24,31 @@
   const btnClose = document.getElementById("drawer-close");
   const eventFeed = document.getElementById("event-feed");
   const tabOverview = document.getElementById("tab-overview");
+  const tabWildlife = document.getElementById("tab-wildlife");
   const tabChronicle = document.getElementById("tab-chronicle");
+  const chronFilters = document.getElementById("chron-filters");
+  const eraBadgeEl = document.getElementById("era-badge");
+  const cultureEl = document.getElementById("culture");
+  const coloniesEl = document.getElementById("colonies");
 
+  let tabTech = null;
+  let techPanel = null;
+  let tabFaith = null;
+  let religionPanel = null;
+  let tabEvo = null;
+  let genomePanel = null;
+  let tabNations = null;
+  let polityPanel = null;
+  let tabDiplomacy = null;
+  let diplomacyPanel = null;
+  let tabTransit = null;
+  let transitPanel = null;
   let activeTab = "overview";
   let activeCat = "all";
   let lastData = null;
 
   function esc(str) {
-    return String(str)
+    return String(str ?? "")
       .replace(/&/g, "&")
       .replace(/</g, "<")
       .replace(/>/g, ">");
@@ -49,12 +66,30 @@
 
   function syncButtons() {
     const open = isOpen();
-    btnAnalytics.classList.toggle("active", open && activeTab === "overview");
+    btnAnalytics.classList.toggle(
+      "active",
+      open &&
+        (activeTab === "overview" ||
+          activeTab === "wildlife" ||
+          activeTab === "tech" ||
+          activeTab === "faith" ||
+          activeTab === "evolution" ||
+          activeTab === "nations" ||
+          activeTab === "diplomacy" ||
+          activeTab === "transit")
+    );
     btnChronicle.classList.toggle("active", open && activeTab === "chronicle");
-    document.querySelectorAll(".tab-btn").forEach((b) => {
+    drawer.querySelectorAll(".tab-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.tab === activeTab);
     });
     tabOverview.classList.toggle("hidden", activeTab !== "overview");
+    if (tabTech) tabTech.classList.toggle("hidden", activeTab !== "tech");
+    if (tabFaith) tabFaith.classList.toggle("hidden", activeTab !== "faith");
+    if (tabEvo) tabEvo.classList.toggle("hidden", activeTab !== "evolution");
+    if (tabNations) tabNations.classList.toggle("hidden", activeTab !== "nations");
+    if (tabDiplomacy) tabDiplomacy.classList.toggle("hidden", activeTab !== "diplomacy");
+    if (tabTransit) tabTransit.classList.toggle("hidden", activeTab !== "transit");
+    tabWildlife.classList.toggle("hidden", activeTab !== "wildlife");
     tabChronicle.classList.toggle("hidden", activeTab !== "chronicle");
   }
 
@@ -83,22 +118,123 @@
     syncButtons();
   });
 
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      activeTab = btn.dataset.tab;
+  drawer.addEventListener("click", (e) => {
+    const tabBtn = e.target.closest(".tab-btn");
+    if (tabBtn && tabBtn.dataset.tab) {
+      activeTab = tabBtn.dataset.tab;
       syncButtons();
       if (lastData) renderAll(lastData);
-    });
+      return;
+    }
+    const jump = e.target.closest("[data-open-tab]");
+    if (jump && jump.dataset.openTab) {
+      activeTab = jump.dataset.openTab;
+      syncButtons();
+      if (lastData) renderAll(lastData);
+    }
   });
 
-  document.querySelectorAll("#chron-filters .filter-pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
+  if (chronFilters) {
+    chronFilters.addEventListener("click", (e) => {
+      const pill = e.target.closest(".filter-pill");
+      if (!pill || !pill.dataset.cat) return;
       activeCat = pill.dataset.cat;
-      document.querySelectorAll("#chron-filters .filter-pill").forEach((p) => {
+      chronFilters.querySelectorAll(".filter-pill").forEach((p) => {
         p.classList.toggle("active", p.dataset.cat === activeCat);
       });
       if (lastData) renderChronicle(lastData.chronicle);
     });
+  }
+
+  import("/js/tech_panel.js")
+    .then((mod) => {
+      techPanel = mod;
+      tabTech = mod.ensureTechTabDOM(drawer, tabChronicle);
+      mod.bindTechTabEvents(tabTech, () => lastData);
+      syncButtons();
+      if (lastData) mod.renderTechTab(tabTech, lastData);
+    })
+    .catch((err) => console.error("Failed to load /js/tech_panel.js:", err));
+
+  import("/js/religion_panel.js")
+    .then((mod) => {
+      religionPanel = mod;
+      tabFaith = mod.ensureReligionTabDOM(drawer, tabChronicle);
+      mod.bindReligionTabEvents(tabFaith, () => lastData);
+      mod.mountCitizenFaithObserver();
+      syncButtons();
+      if (lastData) mod.renderReligionTab(tabFaith, lastData);
+    })
+    .catch((err) => console.error("Failed to load /js/religion_panel.js:", err));
+
+  import("/js/genome_panel.js")
+    .then((mod) => {
+      genomePanel = mod;
+      tabEvo = mod.ensureGenomeTabDOM(drawer, tabChronicle);
+      syncButtons();
+      if (lastData) mod.renderGenomeTab(tabEvo, lastData);
+    })
+    .catch((err) => console.error("Failed to load /js/genome_panel.js:", err));
+
+  import("/js/polity_panel.js")
+    .then((mod) => {
+      polityPanel = mod;
+      tabNations = mod.ensurePolityTabDOM(drawer, tabChronicle);
+      mod.bindPolityTabEvents(tabNations, () => lastData);
+      mod.mountCitizenPolityObserver();
+      syncButtons();
+      if (lastData) mod.renderPolityTab(tabNations, lastData);
+    })
+    .catch((err) => console.error("Failed to load /js/polity_panel.js:", err));
+
+  import("/js/diplomacy_panel.js")
+    .then((mod) => {
+      diplomacyPanel = mod;
+      tabDiplomacy = mod.ensureDiplomacyTabDOM(drawer, tabChronicle);
+      mod.bindDiplomacyTabEvents(tabDiplomacy, () => lastData);
+      syncButtons();
+      if (lastData) mod.renderDiplomacyTab(tabDiplomacy, lastData);
+    })
+    .catch((err) => console.error("Failed to load /js/diplomacy_panel.js:", err));
+
+  import("/js/transit_panel.js")
+    .then((mod) => {
+      transitPanel = mod;
+      tabTransit = mod.ensureTransitTabDOM(drawer, tabChronicle);
+      syncButtons();
+      if (lastData) mod.renderTransitTab(tabTransit, lastData);
+    })
+    .catch((err) => console.error("Failed to load /js/transit_panel.js:", err));
+
+  import("/js/schedule_ui.js")
+    .then((mod) => {
+      mod.mountCitizenScheduleObserver();
+    })
+    .catch((err) => console.error("Failed to load /js/schedule_ui.js:", err));
+
+  if (eraBadgeEl) {
+    eraBadgeEl.style.cursor = "pointer";
+    eraBadgeEl.title = "Click to open Tech Tree & Era Timeline";
+    eraBadgeEl.addEventListener("click", () => openDrawer("tech"));
+  }
+
+  if (cultureEl) {
+    cultureEl.style.cursor = "pointer";
+    cultureEl.title = "Click to open Emergent Faiths";
+    cultureEl.addEventListener("click", () => openDrawer("faith"));
+  }
+
+  if (coloniesEl) {
+    coloniesEl.style.cursor = "pointer";
+    coloniesEl.title = "Click to open Nations & Governance";
+    coloniesEl.addEventListener("click", () => openDrawer("nations"));
+  }
+
+  window.addEventListener("sim:tick", (ev) => {
+    const s = ev.detail && ev.detail.stats;
+    if (eraBadgeEl && s && s.techTotal) {
+      eraBadgeEl.textContent = `${s.eraName} Era · ${s.techCount}/${s.techTotal}`;
+    }
   });
 
   function buildSparkSVG(values, color, id) {
@@ -174,18 +310,17 @@
 
   function renderOverview(data) {
     const s = data.stats;
-    const housed = Math.max(0, s.pop - s.homeless);
-    const housingColor = s.homeless > 0 ? "#fb923c" : "#4ade80";
-    const powerColor = s.blackout ? "#f87171" : "#38bdf8";
-    const fuelColor = s.fuelShortage ? "#f87171" : "#f59e0b";
+    const tr = data.transit || {};
+    const warVal = s.activeWars > 0 ? `${s.activeWars} War${s.activeWars > 1 ? "s" : ""}` : s.alliances > 0 ? `${s.alliances} Allied` : "Peace";
+    const warCol = s.activeWars > 0 ? "#f87171" : "#4ade80";
 
     document.getElementById("kpi-strip").innerHTML =
-      `<div class="kpi-box"><div class="kpi-label">Housing Beds</div><div class="kpi-val" style="color:${housingColor}">${housed}/${s.housingCap}</div></div>` +
-      `<div class="kpi-box"><div class="kpi-label">Power Grid</div><div class="kpi-val" style="color:${powerColor}">${s.powerSupply}/${s.powerDemand} MW</div></div>` +
-      `<div class="kpi-box"><div class="kpi-label">Fuel / Crude</div><div class="kpi-val" style="color:${fuelColor}">${s.fuelStock || 0} / ${s.crudeStock || 0}</div></div>` +
-      `<div class="kpi-box"><div class="kpi-label">Roads / Cars</div><div class="kpi-val">${s.roads} / ${s.vehicles}</div></div>` +
-      `<div class="kpi-box"><div class="kpi-label">Education</div><div class="kpi-val" style="color:#a3e635">${s.educationPct}%</div></div>` +
-      `<div class="kpi-box"><div class="kpi-label">Sick / Fires</div><div class="kpi-val" style="color:${s.activeFires > 0 ? "#f87171" : "#f8fafc"}">${s.sick} / ${s.activeFires}</div></div>`;
+      `<div class="kpi-box clickable" data-open-tab="tech" title="Open Tech Tree"><div class="kpi-label">Techs (${esc(s.eraName)})</div><div class="kpi-val" style="color:#c084fc">${s.techCount || 0}/${s.techTotal || 34}</div></div>` +
+      `<div class="kpi-box clickable" data-open-tab="nations" title="Open Nations & Governance"><div class="kpi-label">Nations</div><div class="kpi-val" style="color:#38bdf8">${s.polityCount || 1}</div></div>` +
+      `<div class="kpi-box clickable" data-open-tab="diplomacy" title="Open Diplomacy & Wars"><div class="kpi-label">Diplomacy</div><div class="kpi-val" style="color:${warCol}">${warVal}</div></div>` +
+      `<div class="kpi-box clickable" data-open-tab="faith" title="Open Emergent Faiths"><div class="kpi-label">Living Faiths</div><div class="kpi-val" style="color:#f59e0b">${s.religionCount || 0}</div></div>` +
+      `<div class="kpi-box clickable" data-open-tab="evolution" title="Open Evolution & Policy Genome"><div class="kpi-label">Evolution</div><div class="kpi-val" style="color:#2dd4bf">Gen ${s.maxGen || 1}</div></div>` +
+      `<div class="kpi-box clickable" data-open-tab="transit" title="Open Sea, Air & Street Transit"><div class="kpi-label">Sea / Air</div><div class="kpi-val" style="color:#7dd3fc">${s.ships || 0} / ${s.aircraft || 0}</div></div>`;
 
     const charts = [
       { key: "pop", title: "Population", color: "#38bdf8", wide: true, fmt: (v) => String(Math.round(v)) },
@@ -207,6 +342,83 @@
     const profEl = document.getElementById("prof-breakdown");
 
     let html = "";
+    if (data.diplomacy && (data.diplomacy.activeWars > 0 || (data.polities && data.polities.length > 1))) {
+      const dip = data.diplomacy;
+      const borderCol = dip.activeWars > 0 ? "rgba(239,68,68,0.65)" : "rgba(74,222,128,0.45)";
+      html +=
+        `<div class="tech-banner" data-open-tab="diplomacy" style="cursor:pointer;margin-bottom:8px;border-color:${borderCol}">` +
+        `<div class="tech-banner-title">World Climate (Click for Diplomacy & Wars)</div>` +
+        `<div><strong>${esc(dip.worldClimate)}</strong> · ${dip.activeWars || 0} Active War${dip.activeWars === 1 ? "" : "s"} · ${dip.alliances || 0} Alliance${dip.alliances === 1 ? "" : "s"} · ${dip.tradePacts || 0} Trade Pact${dip.tradePacts === 1 ? "" : "s"}</div>` +
+        `</div>`;
+    }
+
+    if (data.techBottleneck) {
+      html +=
+        `<div class="tech-banner" data-open-tab="tech" style="cursor:pointer;margin-bottom:8px">` +
+        `<div class="tech-banner-title">Research Status (Click for Tech Tree)</div>` +
+        `<div>${esc(data.techBottleneck)}</div>` +
+        `</div>`;
+    }
+
+    if (tr.roadLevelName) {
+      html +=
+        `<div class="tech-banner" data-open-tab="transit" style="cursor:pointer;margin-bottom:8px;border-color:rgba(125,211,252,0.4)">` +
+        `<div class="tech-banner-title">Transport Network (Click for Transit Tab)</div>` +
+        `<div>${esc(tr.roadLevelName)} · Sea: <strong>${esc(tr.shipTierName || "None")}</strong> · Air: <strong>${esc(tr.airTierName || "None")}</strong></div>` +
+        `</div>`;
+    }
+
+    const livingPols = (data.polities || []).filter((p) => !p.fallenYear);
+    if (livingPols.length > 0) {
+      const polLine = livingPols
+        .slice(0, 3)
+        .map((p) => `<span style="color:${esc(p.color)};font-weight:600">${esc(p.name)}</span> (${esc(p.displayGov || p.gov)})`)
+        .join(" · ");
+      html +=
+        `<div class="tech-banner" data-open-tab="nations" style="cursor:pointer;margin-bottom:8px;border-color:rgba(56,189,248,0.4)">` +
+        `<div class="tech-banner-title">Archipelago Nations (Click for Nations Tab)</div>` +
+        `<div>${polLine}</div>` +
+        `</div>`;
+    }
+
+    if (data.genome && data.genome.archetype) {
+      html +=
+        `<div class="tech-banner" data-open-tab="evolution" style="cursor:pointer;margin-bottom:8px;border-color:rgba(45,212,191,0.4)">` +
+        `<div class="tech-banner-title">Evolved Culture · Gen ${data.genome.maxGen || 1} (Click for Evolution)</div>` +
+        `<div>${esc(data.genome.archetype)} · Avg Fitness ${(data.genome.avgFitness || 0).toFixed(1)}</div>` +
+        `</div>`;
+    }
+
+    const choices = data.citizenChoices;
+    if (choices) {
+      html += `<div class="section-label">Citizen decisions</div>` +
+        `<div class="kpi-strip">` +
+        `<div class="kpi-box"><div class="kpi-label">Voyages planned</div><div class="kpi-val">${choices.voyagePlans}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Departures / returns</div><div class="kpi-val">${choices.voyageDepartures} / ${choices.voyageReturns}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Settlers moved</div><div class="kpi-val">${choices.settlersMoved}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Deaths in feuds</div><div class="kpi-val">${choices.feudDeaths}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Friendship ties</div><div class="kpi-val">${choices.friendshipTies}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Rivalry ties</div><div class="kpi-val">${choices.rivalryTies}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Learning episodes, living citizens</div><div class="kpi-val">${choices.learningEpisodes}</div></div>` +
+        `</div>`;
+    }
+
+    const livingRels = (data.religions || []).filter((r) => !r.extinctYear);
+    if (livingRels.length > 0) {
+      const topSummary = livingRels
+        .slice(0, 3)
+        .map((r) => {
+          const pct = total ? Math.round((r.followers / total) * 100) : 0;
+          return `<span style="color:${esc(r.color)};font-weight:600">${esc(r.name)}</span> (${pct}%)`;
+        })
+        .join(" · ");
+      html +=
+        `<div class="tech-banner" data-open-tab="faith" style="cursor:pointer;margin-bottom:10px;border-color:rgba(192,132,252,0.4)">` +
+        `<div class="tech-banner-title">Emergent Faiths (Click for Faiths Tab)</div>` +
+        `<div>${topSummary}</div>` +
+        `</div>`;
+    }
+
     if (!profs.length) {
       html += `<div style="color:#64748b;font-size:11.5px">No living citizens</div>`;
     } else {
@@ -226,39 +438,88 @@
         .join("");
     }
 
-    const mainDemand = (data.demands || []).find((d) => d.islandId === 1) || (data.demands || [])[0];
-    if (mainDemand) {
+    const d = (data.demands || []).find((x) => x.islandId === 1) || (data.demands || [])[0];
+    if (d) {
+      const researchHubs = (d.campfires || 0) + (d.schools || 0) + (d.universities || 0) + (d.labs || 0);
+      const leisureVenues = (d.parks || 0) + (d.taverns || 0) + (d.theaters || 0) + (d.malls || 0) + (d.stadiums || 0);
+      const powerPlants = (d.powerPlants || 0) + (d.fusions || 0);
+      const transitHubs = (d.docks || 0) + (d.airports || 0) + (d.spaceports || 0);
+
       html +=
-        `<div class="section-label" style="margin-top:14px">Main Island Civic Infrastructure</div>` +
+        `<div class="section-label" style="margin-top:14px">Main Island 6-Era Infrastructure</div>` +
         `<div class="kpi-strip">` +
-        `<div class="kpi-box"><div class="kpi-label">Homes</div><div class="kpi-val">${mainDemand.residential}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">City Hall</div><div class="kpi-val">${mainDemand.cityHalls}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Schools</div><div class="kpi-val">${mainDemand.schools}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Hospitals</div><div class="kpi-val">${mainDemand.hospitals}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Police</div><div class="kpi-val">${mainDemand.police}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Fire Dept</div><div class="kpi-val">${mainDemand.fireStations}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Power</div><div class="kpi-val">${mainDemand.powerPlants}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Oil Rigs</div><div class="kpi-val">${mainDemand.oilRigs || 0}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Gas Stns</div><div class="kpi-val">${mainDemand.gasStations || 0}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Factories</div><div class="kpi-val">${mainDemand.factories}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Offices</div><div class="kpi-val">${mainDemand.offices}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Docks</div><div class="kpi-val">${mainDemand.docks}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Parks</div><div class="kpi-val">${mainDemand.parks}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Markets</div><div class="kpi-val">${mainDemand.markets}</div></div>` +
-        `<div class="kpi-box"><div class="kpi-label">Shrines</div><div class="kpi-val">${mainDemand.shrines}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Homes / Arc.</div><div class="kpi-val">${d.residential}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Empty homes / free beds</div><div class="kpi-val">${d.vacantHomes || 0} / ${d.openBeds || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Waste waiting</div><div class="kpi-val">${d.wasteBacklog || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Awaiting burial</div><div class="kpi-val">${d.pendingBurials || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Workshops</div><div class="kpi-val">${d.workshops || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Farm Plots</div><div class="kpi-val" style="color:#a3e635">${d.farms || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Research Hubs</div><div class="kpi-val" style="color:#c084fc">${researchHubs}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Leisure</div><div class="kpi-val" style="color:#f472b6">${leisureVenues}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">City Hall</div><div class="kpi-val">${d.cityHalls}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Hospitals</div><div class="kpi-val">${d.hospitals}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Police / Fire</div><div class="kpi-val">${d.police} / ${d.fireStations}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Power / Fusion</div><div class="kpi-val">${powerPlants}${d.fusions ? ` (${d.fusions}F)` : ""}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Oil / Gas</div><div class="kpi-val">${d.oilRigs || 0} / ${d.gasStations || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Factories</div><div class="kpi-val">${d.factories}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Offices / Guild</div><div class="kpi-val">${d.offices} / ${d.guildHalls || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Ports / Air</div><div class="kpi-val">${transitHubs}${d.airports ? ` (${d.airports}A)` : ""}${d.spaceports ? ` (${d.spaceports}S)` : ""}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Markets / Malls</div><div class="kpi-val">${d.markets} / ${d.malls || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Theaters / Stad.</div><div class="kpi-val">${d.theaters || 0} / ${d.stadiums || 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Sacred Sites</div><div class="kpi-val">${d.shrines}</div></div>` +
         `</div>` +
         `<div class="section-label" style="margin-top:12px">Main Island Society Demands</div>` +
-        pressureBar("Housing", mainDemand.housingPressure, "#fb923c") +
-        pressureBar("Food", mainDemand.foodPressure, "#facc15") +
-        pressureBar("Health", mainDemand.healthPressure, "#4ade80") +
-        pressureBar("Safety", mainDemand.safetyPressure, "#ef4444") +
-        pressureBar("Fire Risk", mainDemand.firePressure, "#f97316") +
-        pressureBar("Education", mainDemand.educationPressure, "#a3e635") +
-        pressureBar("Power", mainDemand.powerPressure, "#38bdf8") +
-        pressureBar("Fuel", mainDemand.fuelPressure, "#f59e0b");
+        pressureBar("Housing", d.housingPressure, "#fb923c") +
+        pressureBar("Food", d.foodPressure, "#facc15") +
+        pressureBar("Leisure", d.leisurePressure, "#f472b6") +
+        pressureBar("Health", d.healthPressure, "#4ade80") +
+        pressureBar("Safety", d.safetyPressure, "#ef4444") +
+        pressureBar("Fire Risk", d.firePressure, "#f97316") +
+        pressureBar("Education", d.educationPressure, "#a3e635") +
+        pressureBar("Power", d.powerPressure, "#38bdf8") +
+        pressureBar("Fuel", d.fuelPressure, "#f59e0b");
+    }
+
+    const populatedIslands = (data.demands || []).filter(island => island.pop > 0);
+    if (populatedIslands.length > 1) {
+      html += `<div class="section-label" style="margin-top:12px">Settlements</div>` +
+        populatedIslands.map(island => `<div>Island ${island.islandId} · ${island.pop} residents · ${island.schools || 0} schools · ${island.workshops || 0} workshops</div>`).join("");
     }
 
     profEl.innerHTML = html;
+  }
+
+  function renderWildlife(data) {
+    const rows = data.wildlife || [];
+    const population = row => row.wild + row.companions + row.feral;
+    const totals = rows.reduce((sum, row) => sum + population(row), 0);
+    const present = rows.filter(row => population(row) > 0).length;
+    const groups = { mammal: "Mammals", bird: "Birds", reptile: "Reptiles", fish: "Fish" };
+    const summary = `<p class="wildlife-summary"><strong>${formatCompact(totals)}</strong> animals across <strong>${present}</strong> living species</p>`;
+    const tables = Object.entries(groups).map(([type, label]) => {
+      const entries = rows.filter(row => row.class === type).map(row => {
+        const { species, diet, wild, companions, feral, female, male, juveniles, expecting, domesticGeneration } = row;
+        const life = population(row) === 0 ? "Absent" :
+          `${female} F · ${male} M · ${juveniles} young` +
+          (expecting ? ` · ${expecting} expecting` : "") +
+          (domesticGeneration ? ` · Domestic gen. ${domesticGeneration}` : "");
+        return `<tr><th scope="row">${esc(species)}<small>${esc(diet)} · ${life}</small></th>` +
+          `<td>${formatCompact(wild)}</td><td>${formatCompact(companions)}</td><td>${formatCompact(feral)}</td></tr>`;
+      }).join("");
+      if (!entries) return "";
+      return `<table class="wildlife-table"><caption>${label}</caption><thead><tr>` +
+        `<th scope="col">Species</th><th scope="col">Wild</th><th scope="col">Tame</th><th scope="col">Feral</th>` +
+        `</tr></thead><tbody>${entries}</tbody></table>`;
+    }).join("");
+    const incidents = (data.demands || []).filter(({ wildlife }) =>
+      wildlife && (wildlife.attacks || wildlife.cropsEaten || wildlife.structuresLost));
+    const reports = incidents.map(({ islandId, wildlife: incident }) =>
+      `<tr><th scope="row">Island ${islandId}</th><td>${incident.attacks || 0}</td>` +
+      `<td>${incident.fatalities || 0}</td><td>${formatCompact(incident.cropsEaten || 0)}</td>` +
+      `<td>${incident.structuresLost || 0}</td></tr>`).join("");
+    tabWildlife.innerHTML = summary + (reports ? `<table class="wildlife-table"><caption>Wildlife incidents</caption>` +
+      `<thead><tr><th scope="col">Island</th><th scope="col">Attacks</th><th scope="col">Deaths</th>` +
+      `<th scope="col">Crop loss</th><th scope="col">Buildings lost</th></tr></thead><tbody>${reports}</tbody></table>` : "") + tables;
   }
 
   function renderChronicle(entries) {
@@ -286,6 +547,25 @@
 
   function renderAll(data) {
     renderOverview(data);
+    if (activeTab === "wildlife") renderWildlife(data);
+    if (techPanel && tabTech && activeTab === "tech") {
+      techPanel.renderTechTab(tabTech, data);
+    }
+    if (religionPanel && tabFaith && activeTab === "faith") {
+      religionPanel.renderReligionTab(tabFaith, data);
+    }
+    if (genomePanel && tabEvo && activeTab === "evolution") {
+      genomePanel.renderGenomeTab(tabEvo, data);
+    }
+    if (polityPanel && tabNations && activeTab === "nations") {
+      polityPanel.renderPolityTab(tabNations, data);
+    }
+    if (diplomacyPanel && tabDiplomacy && activeTab === "diplomacy") {
+      diplomacyPanel.renderDiplomacyTab(tabDiplomacy, data);
+    }
+    if (transitPanel && tabTransit && activeTab === "transit") {
+      transitPanel.renderTransitTab(tabTransit, data);
+    }
     renderChronicle(data.chronicle);
   }
 

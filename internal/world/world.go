@@ -233,8 +233,6 @@ func populateResources(t *Tile, moist float64, rng *rand.Rand) {
 	t.Ore = t.MaxOre
 }
 
-// seedOilDeposits clusters subterranean crude oil fields on Island 1 (3 fields outside
-// the immediate central square) and 1 oil field on each outer island.
 func (w *World) seedOilDeposits(rng *rand.Rand) {
 	byIsland := make(map[int][]int)
 	for i := range w.Tiles {
@@ -283,7 +281,6 @@ func (w *World) seedOilDeposits(rng *rand.Rand) {
 			idx := tiles[rng.Intn(len(tiles))]
 			t := w.Tiles[idx]
 
-			// Keep Main Island oil fields in the outer industrial/basin ring (14..34 tiles from center).
 			if islandID == 1 {
 				distCenter := math.Hypot(float64(t.X)-cx, float64(t.Y)-cy)
 				if distCenter < 14 || distCenter > 34 {
@@ -435,24 +432,37 @@ func (w *World) labelIslands() {
 }
 
 func (w *World) revealMainIsland() {
-	const radius = 6
+	w.RevealIsland(1)
+}
+
+// RevealIsland clears fog of war across every tile of islandID plus a 5-tile coastal water ring.
+func (w *World) RevealIsland(islandID int) []int {
+	if islandID <= 0 {
+		return nil
+	}
+	const radius = 5
+	r2 := radius * radius
+	var newly []int
 	for y := 0; y < w.Height; y++ {
 		for x := 0; x < w.Width; x++ {
-			if w.Tiles[y*w.Width+x].IslandID != 1 {
+			if w.Tiles[y*w.Width+x].IslandID != islandID {
 				continue
 			}
 			for dy := -radius; dy <= radius; dy++ {
 				for dx := -radius; dx <= radius; dx++ {
-					if dx*dx+dy*dy > radius*radius {
+					if dx*dx+dy*dy > r2 {
 						continue
 					}
-					if t := w.At(x+dx, y+dy); t != nil {
+					nx, ny := x+dx, y+dy
+					if t := w.At(nx, ny); t != nil && !t.Discovered {
 						t.Discovered = true
+						newly = append(newly, ny*w.Width+nx)
 					}
 				}
 			}
 		}
 	}
+	return newly
 }
 
 func (w *World) IsWalkable(x, y int) bool {
@@ -532,6 +542,168 @@ func (w *World) FindAdjacentWater(cx, cy int) (int, int, bool) {
 		}
 	}
 	return 0, 0, false
+}
+
+// FindNearestLand locates the closest buildable dry land tile to (cx, cy),
+// preferring preferredIsland when > 0.
+func (w *World) FindNearestLand(cx, cy, preferredIsland int) (int, int, bool) {
+	bestX, bestY := 0, 0
+	bestDist := 1e9
+	found := false
+
+	for y := 0; y < w.Height; y++ {
+		for x := 0; x < w.Width; x++ {
+			t := &w.Tiles[y*w.Width+x]
+			if !w.IsBuildable(x, y) {
+				continue
+			}
+			if preferredIsland > 0 && t.IslandID != preferredIsland {
+				continue
+			}
+			d := math.Hypot(float64(x-cx), float64(y-cy))
+			if d < bestDist {
+				bestDist = d
+				bestX, bestY = x, y
+				found = true
+			}
+		}
+	}
+	if !found && preferredIsland > 0 {
+		return w.FindNearestLand(cx, cy, 0)
+	}
+	return bestX, bestY, found
+}
+
+// FindSeaPath computes an 8-directional ocean BFS route strictly over ocean water
+// (never crossing land or entering rivers). If (gx, gy) is on land, it routes to
+// the nearest coastal water tile of that island and appends the buildable beach tile.
+func (w *World) FindSeaPath(sx, sy, gx, gy int) [][2]int {
+	startX, startY := sx, sy
+	if !w.IsWater(startX, startY) {
+		wx, wy, ok := w.FindAdjacentWater(sx, sy)
+		if !ok {
+			return nil
+		}
+		startX, startY = wx, wy
+	}
+
+	endX, endY := gx, gy
+	landX, landY := -1, -1
+
+	if !w.IsWater(gx, gy) {
+		gt := w.At(gx, gy)
+		if gt == nil || gt.IslandID == 0 {
+			return nil
+		}
+		// If the exact goal is already a coastal buildable tile (e.g., a Dock), land right there.
+		if w.IsBuildable(gx, gy) {
+			if wx, wy, ok := w.FindAdjacentWater(gx, gy); ok {
+				endX, endY = wx, wy
+				landX, landY = gx, gy
+			}
+		}
+		// Otherwise pick the coastal beach of that island closest to the boat's current position.
+		if landX < 0 {
+			bestDist := 1e9
+			dirs := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+			for y := 1; y < w.Height-1; y++ {
+				for x := 1; x < w.Width-1; x++ {
+					t := &w.Tiles[y*w.Width+x]
+					if t.IslandID != gt.IslandID || !w.IsBuildable(x, y) {
+						continue
+					}
+					for _, d := range dirs {
+						wx, wy := x+d[0], y+d[1]
+						if !w.IsWater(wx, wy) {
+							continue
+						}
+						dist := math.Hypot(float64(wx-startX), float64(wy-startY))
+						if dist < bestDist {
+							bestDist = dist
+							endX, endY = wx, wy
+							landX, landY = x, y
+						}
+					}
+				}
+			}
+			if landX < 0 {
+				return nil
+			}
+		}
+	}
+
+	if startX == endX && startY == endY {
+		if landX >= 0 {
+			return [][2]int{{startX, startY}, {landX, landY}}
+		}
+		return [][2]int{{startX, startY}}
+	}
+
+	total := w.Width * w.Height
+	parent := make([]int32, total)
+	for i := range parent {
+		parent[i] = -1
+	}
+
+	startIdx := int32(startY*w.Width + startX)
+	endIdx := int32(endY*w.Width + endX)
+	parent[startIdx] = -2
+
+	queue := make([]int32, 0, 2048)
+	queue = append(queue, startIdx)
+
+	dirs := [8][2]int{
+		{1, 0}, {-1, 0}, {0, 1}, {0, -1},
+		{1, 1}, {1, -1}, {-1, 1}, {-1, -1},
+	}
+
+	found := false
+	for head := 0; head < len(queue); head++ {
+		curr := queue[head]
+		if curr == endIdx {
+			found = true
+			break
+		}
+		cx := int(curr) % w.Width
+		cy := int(curr) / w.Width
+
+		for _, d := range dirs {
+			nx, ny := cx+d[0], cy+d[1]
+			if nx < 0 || ny < 0 || nx >= w.Width || ny >= w.Height {
+				continue
+			}
+			nIdx := int32(ny*w.Width + nx)
+			if parent[nIdx] != -1 {
+				continue
+			}
+			if !w.IsWater(nx, ny) {
+				continue
+			}
+			// Prevent diagonal corner-cutting across beaches or headlands.
+			if d[0] != 0 && d[1] != 0 {
+				if !w.IsWater(cx+d[0], cy) || !w.IsWater(cx, cy+d[1]) {
+					continue
+				}
+			}
+			parent[nIdx] = curr
+			queue = append(queue, nIdx)
+		}
+	}
+	if !found {
+		return nil
+	}
+
+	var rev [][2]int
+	for curr := endIdx; curr != -2; curr = parent[curr] {
+		rev = append(rev, [2]int{int(curr) % w.Width, int(curr) / w.Width})
+	}
+	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
+		rev[i], rev[j] = rev[j], rev[i]
+	}
+	if landX >= 0 {
+		rev = append(rev, [2]int{landX, landY})
+	}
+	return rev
 }
 
 func (w *World) FindSpawnPoint() (int, int) {
@@ -629,8 +801,10 @@ func (w *World) FindCoastNear(cx, cy, islandID int) (int, int, bool) {
 }
 
 func (w *World) FindExploreTarget(rng *rand.Rand, homeIsland int) (int, int, bool) {
-	var uncharted []int
-	var outerLand []int
+	var unchartedWater []int
+	var unchartedLand []int
+	var outerCoast []int
+	dirs := [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 
 	for i := range w.Tiles {
 		t := &w.Tiles[i]
@@ -638,18 +812,31 @@ func (w *World) FindExploreTarget(rng *rand.Rand, homeIsland int) (int, int, boo
 			continue
 		}
 		if !t.Discovered {
-			uncharted = append(uncharted, i)
+			if t.IslandID > 0 && t.IslandID != homeIsland && w.IsBuildable(t.X, t.Y) {
+				unchartedLand = append(unchartedLand, i)
+			} else if w.IsWater(t.X, t.Y) {
+				unchartedWater = append(unchartedWater, i)
+			}
 		} else if t.IslandID > 0 && t.IslandID != homeIsland && w.IsBuildable(t.X, t.Y) {
-			outerLand = append(outerLand, i)
+			for _, d := range dirs {
+				if w.IsWater(t.X+d[0], t.Y+d[1]) {
+					outerCoast = append(outerCoast, i)
+					break
+				}
+			}
 		}
 	}
 
-	if len(uncharted) > 0 {
-		idx := uncharted[rng.Intn(len(uncharted))]
+	if len(unchartedLand) > 0 {
+		idx := unchartedLand[rng.Intn(len(unchartedLand))]
 		return w.Tiles[idx].X, w.Tiles[idx].Y, true
 	}
-	if len(outerLand) > 0 {
-		idx := outerLand[rng.Intn(len(outerLand))]
+	if len(outerCoast) > 0 {
+		idx := outerCoast[rng.Intn(len(outerCoast))]
+		return w.Tiles[idx].X, w.Tiles[idx].Y, true
+	}
+	if len(unchartedWater) > 0 {
+		idx := unchartedWater[rng.Intn(len(unchartedWater))]
 		return w.Tiles[idx].X, w.Tiles[idx].Y, true
 	}
 	return 0, 0, false
@@ -697,7 +884,6 @@ func (w *World) RestoreMaxResources() {
 		w.Tiles[i].MaxStone = ref.Tiles[i].MaxStone
 		w.Tiles[i].MaxOre = ref.Tiles[i].MaxOre
 		w.Tiles[i].MaxOil = ref.Tiles[i].MaxOil
-		// Retroactively seed oil deposits when restoring a pre-1.6.2 snapshot.
 		if !hasAnyOil {
 			w.Tiles[i].Oil = ref.Tiles[i].Oil
 		}
