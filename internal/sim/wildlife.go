@@ -192,7 +192,7 @@ func (e *Engine) initWildlifeLocked() {
 				if kind.key == "cod" && len(tiles) >= 140 {
 					pairs = max(2, pairs)
 				}
-			} else if kind.key == "hawk" && len(tiles) >= 220 {
+			} else if (kind.key == "hawk" || kind.key == "bear") && len(tiles) >= 220 {
 				pairs = max(2, pairs)
 			}
 			if kind.key == "wolf" {
@@ -285,7 +285,7 @@ func (e *Engine) stepWildlifeLocked() map[animalCell][]*Animal {
 			if e.tick >= a.Pregnancy.Due {
 				litter := 1
 				switch a.Species {
-				case "rabbit", "herring", "lizard", "wildcat", "cat", "cod":
+				case "herring", "wildcat", "cat", "cod":
 					litter = 1 + int(a.roll()*2)
 				case "wolf", "fox", "hawk":
 					litter = 2
@@ -294,8 +294,14 @@ func (e *Engine) stepWildlifeLocked() map[animalCell][]*Animal {
 					if a.OwnerID != 0 {
 						litter++
 					}
-				case "dog", "pheasant", "junglefowl":
+				case "dog", "pheasant", "junglefowl", "lizard":
 					litter = 2 + int(a.roll()*2)
+				case "rabbit":
+					litter = 2 + int(a.roll()*3)
+				case "boar":
+					if a.Brain.Satiety >= 58 {
+						litter = 2
+					}
 				}
 				pregnancy := a.Pregnancy
 				for range litter {

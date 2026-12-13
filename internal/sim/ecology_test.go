@@ -83,6 +83,56 @@ func TestPheasantEscapesTowardWoodlandCover(t *testing.T) {
 	}
 }
 
+func TestRabbitReturnsToBurrowAndLizardForagesInRockyHabitat(t *testing.T) {
+	e := NewEngine(42)
+	const x, y = 9, 9
+	for dy := -3; dy <= 3; dy++ {
+		for dx := -3; dx <= 3; dx++ {
+			tile := e.world.At(x+dx, y+dy)
+			tile.Biome, tile.IslandID = world.BiomePlains, 1
+			if insects := e.insectPatchAtLocked(tile.X, tile.Y); insects != nil {
+				insects.Pests, insects.Pollinators = 0, 0
+			}
+		}
+	}
+	rabbit := e.newAnimalLocked(kindForAnimal("rabbit"), x, y, 1)
+	rabbit.Brain.Satiety = 90
+	if e.smallPreyHasCoverLocked(rabbit) {
+		t.Fatal("expected the rabbit to start outside cover")
+	}
+	e.stepAnimalLocked(rabbit, nil, wildlifeSettlements{})
+	if !e.smallPreyHasCoverLocked(rabbit) || rabbit.Brain.Behavior != "Returning to shelter" {
+		t.Fatal("a well-fed rabbit did not take cover")
+	}
+	e.world.At(x, y).Biome = world.BiomeHills
+	lizard := e.newAnimalLocked(kindForAnimal("lizard"), x, y, 1)
+	lizard.Brain.Satiety = 49
+	key, _, before := e.animalFoodAtLocked(x, y, "ground insects")
+	e.stepAnimalLocked(lizard, nil, wildlifeSettlements{})
+	_, _, after := e.animalFoodAtLocked(x, y, "ground insects")
+	if lizard.Brain.Satiety <= 49 || before <= after || e.wildGrass[key].Missing <= 0 {
+		t.Fatal("lizard did not feed on the finite ground-insect resource")
+	}
+}
+
+func TestFoxPrefersPlentifulPreyWhenBothAreWithinReach(t *testing.T) {
+	e := NewEngine(42)
+	const x, y = 12, 12
+	for dx := -2; dx <= 4; dx++ {
+		tile := e.world.At(x+dx, y)
+		tile.Biome, tile.IslandID = world.BiomeHills, 1
+	}
+	fox := e.newAnimalLocked(kindForAnimal("fox"), x, y, 1)
+	rabbit := e.newAnimalLocked(kindForAnimal("rabbit"), x-2, y, 1)
+	animals := []*Animal{fox, rabbit}
+	for range 8 {
+		animals = append(animals, e.newAnimalLocked(kindForAnimal("chicken"), x+4, y, 1))
+	}
+	if !e.seekPreyLocked(fox, wildlifeGrid(animals), nil) || fox.X <= x || rabbit.Brain.Health < 100 {
+		t.Fatal("fox targeted the lone rabbit over the nearby flock")
+	}
+}
+
 func TestHouseholdsCanCareForTradeAndTransportBreedingFowl(t *testing.T) {
 	e := NewEngine(42)
 	buyer, seller := e.citizens[0], e.citizens[1]

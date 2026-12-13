@@ -96,9 +96,14 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 	return &AnimalDispersal{X: destination.X, Y: destination.Y}
 }
 
-// Wolves and foxes leave a crowded patch or search beyond their local family for a mate.
+// These wide-ranging animals can search past their local family for a mate.
 func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, barriers map[int]*Building) bool {
-	if (a.Species != "wolf" && a.Species != "fox" && a.Species != "wildcat") || a.DomesticGeneration > 0 {
+	switch a.Species {
+	case "wolf", "fox", "wildcat", "bear":
+	default:
+		return false
+	}
+	if a.DomesticGeneration > 0 {
 		return false
 	}
 	if a.Brain.Dispersal != nil && len(a.Brain.Dispersal.Path) == 0 {

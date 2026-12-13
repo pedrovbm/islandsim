@@ -57,6 +57,17 @@ func (e *Engine) animalFoodAtLocked(x, y int, diet string) (int, float64, float6
 		} else if tile.Biome == world.BiomeDeepWater {
 			capacity = .80
 		}
+	case "ground insects":
+		if !e.world.IsWalkable(x, y) || e.roadByTile[index] != nil || blockedWildlifeBuilding(e.buildingByTile[index], true) {
+			return index, 0, 0
+		}
+		index += 6 * len(e.world.Tiles)
+		regrowth = .028
+		if tile.Biome == world.BiomeHills {
+			capacity = .95
+		} else if e.wildlifeCoverLocked(tile) > .50 {
+			capacity = .76
+		}
 	default:
 		if !e.world.IsWalkable(x, y) || e.roadByTile[index] != nil || blockedWildlifeBuilding(e.buildingByTile[index], diet == "insectivore") {
 			return index, 0, 0
@@ -168,9 +179,9 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 	}
 
 	var predator *Animal
-	groundBird := a.Species == "pheasant" || a.Species == "junglefowl"
+	seeksCover := a.Species == "pheasant" || a.Species == "junglefowl" || a.Species == "lizard" || a.Species == "rabbit"
 	threatRadius := 3
-	if groundBird {
+	if seeksCover {
 		threatRadius = 5
 	}
 	threatDist := threatRadius*threatRadius + 1
@@ -181,8 +192,8 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 			}
 		})
 	}
-	if predator != nil && (groundBird || threatDist > 0) && a.roll() > a.Brain.Boldness*0.45 {
-		if groundBird && e.flushGroundBirdLocked(a, predator, sites.barriers) {
+	if predator != nil && (seeksCover || threatDist > 0) && a.roll() > a.Brain.Boldness*0.45 {
+		if seeksCover && e.seekWildlifeRefugeLocked(a, predator, sites.barriers) {
 			return
 		}
 		if threatDist > 0 {
@@ -251,6 +262,10 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 		if e.seekCropsLocked(a, sites) || e.seekAnimalFoodLocked(a, kind, sites.barriers) {
 			return
 		}
+		if a.Species == "lizard" && a.Brain.Satiety < 65 &&
+			e.seekAnimalFoodLocked(a, animalKind{diet: "ground insects", habitat: kind.habitat}, sites.barriers) {
+			return
+		}
 	}
 
 	if kind.diet == "omnivore" && a.Brain.Satiety < 40 && e.seekPreyLocked(a, grid, sites.barriers) {
@@ -271,6 +286,15 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 			a.Brain.Behavior = "Resting near companion"
 		}
 		return
+	}
+	if (a.Species == "rabbit" || a.Species == "lizard") && a.Brain.Satiety >= 60 {
+		if e.smallPreyHasCoverLocked(a) {
+			a.Brain.Behavior = "Sheltering"
+			return
+		}
+		if e.seekWildlifeRefugeLocked(a, nil, sites.barriers) {
+			return
+		}
 	}
 	if (a.Species == "wolf" || a.Species == "dog") && a.Brain.Satiety > 55 {
 		var packmate *Animal
@@ -301,7 +325,7 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 	}
 }
 
-func (e *Engine) flushGroundBirdLocked(a, predator *Animal, barriers map[int]*Building) bool {
+func (e *Engine) seekWildlifeRefugeLocked(a, predator *Animal, barriers map[int]*Building) bool {
 	var refuge *world.Tile
 	best := 0.0
 	for dy := -3; dy <= 3; dy++ {
@@ -313,9 +337,17 @@ func (e *Engine) flushGroundBirdLocked(a, predator *Animal, barriers map[int]*Bu
 			if tile == nil || tile.IslandID != a.IslandID || !e.world.IsWalkable(tile.X, tile.Y) {
 				continue
 			}
-			cover := e.wildlifeCoverLocked(tile)
-			distance := animalDistance(tile.X, tile.Y, predator.X, predator.Y)
-			score := cover*12 + float64(distance)*.33 - float64(dx*dx+dy*dy)*.28
+			key := tile.Y*e.world.Width + tile.X
+			if e.buildingByTile[key] != nil || barriers[key] != nil {
+				continue
+			}
+			score := float64(dx*dx+dy*dy) * -.28
+			if e.wildlifeRefugeLocked(a.Species, tile) {
+				score += 12
+			}
+			if predator != nil {
+				score += float64(animalDistance(tile.X, tile.Y, predator.X, predator.Y)) * .33
+			}
 			if score > best {
 				refuge, best = tile, score
 			}
@@ -324,9 +356,16 @@ func (e *Engine) flushGroundBirdLocked(a, predator *Animal, barriers map[int]*Bu
 	if refuge == nil {
 		return false
 	}
-	a.Brain.Behavior = "Fleeing a predator"
+	x, y := a.X, a.Y
 	e.moveAnimalWithBarriersLocked(a, refuge.X, refuge.Y, barriers)
-	e.moveAnimalWithBarriersLocked(a, refuge.X, refuge.Y, barriers)
+	if a.X == x && a.Y == y {
+		return false
+	}
+	a.Brain.Behavior = "Returning to shelter"
+	if predator != nil {
+		a.Brain.Behavior = "Fleeing a predator"
+		e.moveAnimalWithBarriersLocked(a, refuge.X, refuge.Y, barriers)
+	}
 	return true
 }
 
@@ -354,7 +393,7 @@ func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers map[i
 		foraging, searching = "Searching the seabed", "Seeking bottom prey"
 	case "field prey", "small game":
 		foraging, searching = "Catching small prey", "Looking for small prey"
-	case "insectivore":
+	case "insectivore", "ground insects":
 		foraging, searching = "Eating insects", "Seeking insects"
 	}
 	index, capacity, available := e.animalFoodAtLocked(a.X, a.Y, kind.diet)
@@ -382,6 +421,9 @@ func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers map[i
 			if (a.Species == "pheasant" || a.Species == "lizard") && tile.Biome == kind.habitat {
 				score += 2.2
 			}
+			if (a.Species == "rabbit" || a.Species == "lizard") && e.wildlifeRefugeLocked(a.Species, tile) {
+				score += .9
+			}
 			if available >= 0.55 && score > best {
 				best, x, y = score, tx, ty
 			}
@@ -397,8 +439,12 @@ func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers map[i
 		a.Brain.Satiety = math.Min(100, a.Brain.Satiety+taken*22)
 		a.Brain.Behavior = foraging
 	} else {
-		a.Brain.Behavior = searching
+		startX, startY := a.X, a.Y
 		e.moveAnimalWithBarriersLocked(a, x, y, barriers)
+		if a.X == startX && a.Y == startY {
+			return false
+		}
+		a.Brain.Behavior = searching
 	}
 	return true
 }
@@ -452,21 +498,27 @@ func animalCanPreyOn(predator, prey *Animal) bool {
 }
 
 func (e *Engine) smallPreyHasCoverLocked(prey *Animal) bool {
-	tile := e.world.At(prey.X, prey.Y)
+	return e.wildlifeRefugeLocked(prey.Species, e.world.At(prey.X, prey.Y))
+}
+
+func (e *Engine) wildlifeRefugeLocked(species string, tile *world.Tile) bool {
 	if tile == nil {
 		return false
 	}
-	switch prey.Species {
+	switch species {
 	case "lizard":
-		return tile.Biome == world.BiomeHills || (e.wildlifeCoverLocked(tile) > .52 && (tile.X+tile.Y)%3 != 0)
+		key := tile.Y*e.world.Width + tile.X
+		return (tile.Biome == world.BiomeHills && e.roadByTile[key] == nil && e.buildingByTile[key] == nil) ||
+			(e.wildlifeCoverLocked(tile) > .52 && (tile.X+tile.Y)%3 != 0)
 	case "pheasant", "junglefowl":
 		return e.wildlifeCoverLocked(tile) >= .53 || (tile.Biome == world.BiomeHills && (tile.X/3+tile.Y/3)%3 == 0)
 	case "herring":
 		return tile.Biome == world.BiomeDeepWater
 	case "rabbit":
 		// Established burrows are spread over dry grassland, away from buildings.
+		key := tile.Y*e.world.Width + tile.X
 		return tile.Biome == world.BiomePlains && (tile.X/3+tile.Y/3)%3 != 0 &&
-			e.buildingByTile[tile.Y*e.world.Width+tile.X] == nil
+			e.buildingByTile[key] == nil && e.roadByTile[key] == nil
 	default:
 		return false
 	}
@@ -482,17 +534,35 @@ func (e *Engine) seekPreyLocked(a *Animal, grid map[animalCell][]*Animal, barrie
 	case "hawk", "fox":
 		radius = 20
 	}
-	best := radius*radius + 1
-	var prey *Animal
-	opportunities := 0
+	type preyGroup struct {
+		nearest  *Animal
+		distance int
+		count    int
+	}
+	groups := make(map[string]preyGroup, 4)
 	nearbyAnimals(grid, a, radius, func(other *Animal, dist int) {
 		if other.OwnerID == 0 && other.Brain.Dispersal == nil && animalCanPreyOn(a, other) && !e.smallPreyHasCoverLocked(other) {
-			opportunities++
-			if dist < best && (other.ID != a.Brain.AvoidPreyID || a.Brain.AvoidPreyUntil <= e.tick) {
-				best, prey = dist, other
+			group := groups[other.Species]
+			group.count++
+			if (group.nearest == nil || dist < group.distance) && (other.ID != a.Brain.AvoidPreyID || a.Brain.AvoidPreyUntil <= e.tick) {
+				group.distance, group.nearest = dist, other
 			}
+			groups[other.Species] = group
 		}
 	})
+	var prey *Animal
+	best, opportunities := 0, 0
+	bestCost := math.Inf(1)
+	// A familiar, plentiful prey species is easier to find and follow than scattered individuals.
+	for _, group := range groups {
+		if group.nearest == nil {
+			continue
+		}
+		cost := float64(group.distance+8) / clamp(.20+float64(group.count)*.12, .32, 1)
+		if cost < bestCost || (cost == bestCost && group.nearest.ID < prey.ID) {
+			prey, best, opportunities, bestCost = group.nearest, group.distance, group.count, cost
+		}
+	}
 	if prey == nil {
 		return false
 	}
@@ -519,6 +589,19 @@ func (e *Engine) seekPreyLocked(a *Animal, grid map[animalCell][]*Animal, barrie
 		}
 		if prey.Brain.Behavior == "Fleeing a predator" {
 			chance *= 0.55
+		}
+		if (a.Species == "wolf" || a.Species == "dog") && prey.AgeDays >= kindForAnimal(prey.Species).maturity {
+			// Healthy adults are harder to bring down without another hunter close by.
+			support := 0
+			nearbyAnimals(grid, a, 5, func(other *Animal, _ int) {
+				if breedsTogether(a, other) && other.Brain.Behavior == "Hunting" && other.Brain.Health >= 55 {
+					support++
+				}
+			})
+			chance *= min(.86, .48+float64(support)*.19)
+			if prey.Species == "boar" {
+				chance *= .78
+			}
 		}
 		if a.roll() > chance {
 			if opportunities < 4 && a.roll() < 0.36 {
@@ -646,8 +729,11 @@ func (e *Engine) findAnimalMateLocked(female *Animal, grid map[animalCell][]*Ani
 	}
 	best, nearby, preyNearby := radius*radius+1, 0, 0
 	territory := 12 * 12
-	if female.Species == "hawk" || female.Species == "wolf" {
+	switch female.Species {
+	case "hawk", "wolf":
 		territory = 22 * 22
+	case "fox", "wildcat":
+		territory = 17 * 17
 	}
 	nearbyAnimals(grid, female, radius, func(other *Animal, dist int) {
 		if !breedsTogether(female, other) {
@@ -699,7 +785,7 @@ func (e *Engine) findAnimalMateLocked(female *Animal, grid map[animalCell][]*Ani
 	} else if kind.diet == "carnivore" {
 		crowding, chance = 6, 0.66
 		if female.Species == "fox" {
-			crowding, chance = 3.5, 0.56
+			crowding, chance = 3.0, 0.56
 		} else if female.Species == "hawk" {
 			crowding, chance = 2.8, 0.48
 		} else if female.Species == "wolf" {
@@ -707,7 +793,7 @@ func (e *Engine) findAnimalMateLocked(female *Animal, grid map[animalCell][]*Ani
 		}
 	}
 	condition := math.Min(female.Brain.Satiety, mate.Brain.Satiety) / 100
-	if female.DomesticGeneration == 0 && (female.Species == "wolf" || female.Species == "fox" || female.Species == "hawk") {
+	if female.DomesticGeneration == 0 && (female.Species == "wolf" || female.Species == "fox" || female.Species == "hawk" || female.Species == "wildcat") {
 		// Small prey and scavenged food can also support young, when the territory provides it.
 		support := e.predatorForageSupportLocked(female)
 		foodForYoung := (float64(preyNearby) + 1.5 + support) / (float64(nearby)*1.7 + 3)
