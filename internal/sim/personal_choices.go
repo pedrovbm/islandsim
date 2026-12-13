@@ -14,6 +14,10 @@ func (e *Engine) evaluatePersonalChoicesLocked(c *Citizen, demand IslandDemand, 
 	if m == nil || c.AgeYears() < 15 || c.Health < 45 || c.Energy < 28 || c.Food < 42 {
 		return
 	}
+	scores[ActHusbandry] = e.husbandryScoreLocked(c)
+	if a := e.followTamingPlanLocked(c); a != nil {
+		scores[ActTame] = 40 + c.Traits.Curiosity*32 + c.Genome.FamilyDrive*21 + a.Brain.Bond*18
+	}
 	voyage, invited := e.migrationPullLocked(c)
 	if e.canVoyageLocked() && e.tick >= m.VoyageUntil && c.Health >= 58 && c.FoodStock >= 4 {
 		if c.Profession == ProfExplorer {

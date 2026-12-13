@@ -157,7 +157,7 @@ func (e *Engine) executeTradeLocked(c *Citizen) {
 			e.enterBuildingLocked(c, hub, "Trading at "+hub.DisplayName())
 		}
 	}
-	if e.buyWorkshopGoodsLocked(c) {
+	if e.tradeBreedingPairLocked(c) || e.buyWorkshopGoodsLocked(c) {
 		return
 	}
 	for _, partner := range e.citizens {

@@ -656,7 +656,15 @@ func (e *Engine) executeFarmPlotLocked(c *Citizen, season string, techBonus, pow
 
 	// Crowded plots have less room to work. Higher tiers support more workers.
 	roomToWork := clamp(float64(plot.Level+2)/float64(workers[plot.ID]), 0.35, 1)
+	plot.LastFarmWork, plot.Fallow = e.tick, false
 	yield := (6.1 + c.Traits.WorkEthic*2.6) * techBonus * seasonMult * levelMult * roomToWork
+	if insects := e.insectPatchAtLocked(plot.X, plot.Y); insects != nil && plot.Level < 4 {
+		pollination := yield * min(.21, insects.Pollinators*.026)
+		loss := yield * min(.30, math.Max(0, insects.Pests-2)*.031)
+		plot.PollinationGain += pollination
+		plot.InsectCropLoss += loss
+		yield += pollination - loss
+	}
 	kept := math.Min(yield*0.4, math.Max(0, 24-c.FoodStock))
 	c.FoodStock += kept
 	funded := math.Min(plot.FarmCash, yield*0.72)

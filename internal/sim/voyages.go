@@ -101,6 +101,13 @@ func (e *Engine) planVoyageLocked(c *Citizen, rx, ry int) bool {
 	}
 	c.HasTarget = true
 	m.PlanUntil = e.tick + 120
+	reason := "Curiosity and supplies made a voyage appealing"
+	if invited {
+		reason = "Someone nearby invited the resident on a voyage"
+	} else if desire > 64 {
+		reason = "Conditions at home raised the appeal of leaving"
+	}
+	e.recordDecisionLocked(c, "Voyage", m.Plan, reason)
 	e.voyagesPlanned++
 	return true
 }

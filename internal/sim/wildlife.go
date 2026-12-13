@@ -7,7 +7,11 @@ import (
 	"islandsim/internal/world"
 )
 
-const dogGenerations = 4
+const (
+	dogGenerations     = 4
+	catGenerations     = 4
+	chickenGenerations = 3
+)
 
 type Animal struct {
 	ID                 int              `json:"id"`
@@ -26,6 +30,7 @@ type Animal struct {
 	Brain              AnimalBrain      `json:"brain"`
 	Pregnancy          *AnimalPregnancy `json:"pregnancy,omitempty"`
 	NextMateDay        uint64           `json:"nextMateDay,omitempty"`
+	NextEggDay         uint64           `json:"nextEggDay,omitempty"`
 }
 
 type AnimalBrain struct {
@@ -45,6 +50,7 @@ type AnimalBrain struct {
 	AvoidPreyID     int              `json:"avoidPreyId,omitempty"`
 	AvoidPreyUntil  uint64           `json:"avoidPreyUntil,omitempty"`
 	LastMeatMeal    uint64           `json:"lastMeatMeal,omitempty"`
+	Courtship       *AnimalCourtship `json:"courtship,omitempty"`
 }
 
 type AnimalPregnancy struct {
@@ -68,7 +74,7 @@ var animalKinds = [...]animalKind{
 	{"goat", "mammal", "herbivore", world.BiomeHills, true, 16, 330, 4400, 135, 420},
 	{"boar", "mammal", "omnivore", world.BiomePlains, false, 16, 400, 3750, 110, 410},
 	{"rabbit", "mammal", "herbivore", world.BiomePlains, false, 28, 125, 2400, 32, 105},
-	{"wolf", "mammal", "carnivore", world.BiomeForest, true, 60, 580, 5200, 92, 820},
+	{"wolf", "mammal", "carnivore", world.BiomeForest, true, 60, 580, 5700, 92, 780},
 	{"dog", "mammal", "carnivore", world.BiomeForest, true, 0, 440, 5200, 78, 440},
 	{"fox", "mammal", "carnivore", world.BiomePlains, false, 230, 310, 4100, 53, 480},
 	{"pheasant", "bird", "omnivore", world.BiomeForest, false, 25, 190, 2800, 24, 150},
@@ -76,14 +82,25 @@ var animalKinds = [...]animalKind{
 	{"lizard", "reptile", "insectivore", world.BiomeHills, false, 22, 230, 3050, 48, 230},
 	{"tortoise", "reptile", "herbivore", world.BiomeSand, false, 30, 1350, 13600, 110, 960},
 	{"herring", "fish", "planktivore", world.BiomeShallowWater, false, 30, 240, 3000, 25, 155},
-	{"cod", "fish", "carnivore", world.BiomeShallowWater, false, 115, 525, 4200, 34, 440},
+	{"cod", "fish", "carnivore", world.BiomeShallowWater, false, 95, 470, 5100, 34, 520},
+	{"bear", "mammal", "omnivore", world.BiomeForest, false, 330, 970, 6700, 188, 940},
+	{"wildcat", "mammal", "carnivore", world.BiomeForest, true, 165, 295, 4550, 69, 430},
+	{"cat", "mammal", "carnivore", world.BiomeForest, true, 0, 255, 5350, 69, 380},
+	{"junglefowl", "bird", "omnivore", world.BiomePlains, true, 85, 180, 3150, 24, 230},
+	{"chicken", "bird", "omnivore", world.BiomePlains, true, 0, 145, 3180, 23, 200},
 }
 
-func kindForAnimal(species string) animalKind {
+var animalKindBySpecies = func() map[string]animalKind {
+	kinds := make(map[string]animalKind, len(animalKinds))
 	for _, kind := range animalKinds {
-		if kind.key == species {
-			return kind
-		}
+		kinds[kind.key] = kind
+	}
+	return kinds
+}()
+
+func kindForAnimal(species string) animalKind {
+	if kind, ok := animalKindBySpecies[species]; ok {
+		return kind
 	}
 	return animalKinds[0]
 }
@@ -136,6 +153,11 @@ func (e *Engine) initWildlifeLocked() {
 	e.wildGrass = make(map[int]grassUse)
 	e.wildlifeIncidents = make(map[int]WildlifeIncidents)
 	e.wildCarrion = nil
+	e.ownedWildlife = nil
+	e.wildlifeEvents, e.wildlifeHistory = nil, nil
+	e.habitatDisturbance = nil
+	e.indexWildlifeCoastsLocked()
+	e.initInsectPatchesLocked()
 	rng := rand.New(rand.NewSource(e.world.Seed ^ 0x5e321a))
 	grazers := make(map[int][]*Animal)
 	for _, kind := range animalKinds {
@@ -263,17 +285,24 @@ func (e *Engine) stepWildlifeLocked() map[animalCell][]*Animal {
 			if e.tick >= a.Pregnancy.Due {
 				litter := 1
 				switch a.Species {
-				case "rabbit", "herring", "lizard":
+				case "rabbit", "herring", "lizard", "wildcat", "cat", "cod":
 					litter = 1 + int(a.roll()*2)
 				case "wolf", "fox", "hawk":
 					litter = 2
-				case "dog", "pheasant":
+				case "chicken":
+					litter = 1 + int(a.roll()*2)
+					if a.OwnerID != 0 {
+						litter++
+					}
+				case "dog", "pheasant", "junglefowl":
 					litter = 2 + int(a.roll()*2)
 				}
 				pregnancy := a.Pregnancy
 				for range litter {
 					a.Pregnancy = pregnancy
-					newborns = append(newborns, e.deliverAnimalLocked(a))
+					child := e.deliverAnimalLocked(a)
+					e.recordWildlifeEventLocked(child, wildlifeBirth)
+					newborns = append(newborns, child)
 				}
 			}
 		} else if (e.tick+uint64(a.ID))%7 == 0 {
@@ -282,6 +311,7 @@ func (e *Engine) stepWildlifeLocked() map[animalCell][]*Animal {
 	}
 	e.animals = slices.DeleteFunc(e.animals, func(a *Animal) bool { return a.Brain.Health <= 0 })
 	e.animals = append(e.animals, newborns...)
+	e.indexOwnedWildlifeLocked()
 	return grid
 }
 
@@ -307,6 +337,23 @@ func (e *Engine) visibleWildlifeLocked() []AnimalRender {
 				OwnerID: a.OwnerID, Behavior: a.Brain.Behavior,
 			})
 		}
+	}
+	for i, patch := range e.insectPatches {
+		if patch.Pollinators+patch.Pests < 3 {
+			continue
+		}
+		tile := e.world.At(patch.X, patch.Y)
+		if tile == nil || !tile.Discovered {
+			continue
+		}
+		citizens.nearby(patch.X, patch.Y, wildlifeViewRadius, func(_ *Citizen, _ float64) bool {
+			species := "pollinators"
+			if patch.Pests > patch.Pollinators {
+				species = "pest insects"
+			}
+			animals = append(animals, AnimalRender{ID: -i - 1, Species: species, X: patch.X, Y: patch.Y, Behavior: "Insect activity"})
+			return true
+		})
 	}
 	return animals
 }

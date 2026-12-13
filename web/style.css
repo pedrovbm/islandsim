@@ -725,3 +725,59 @@ button.accent:hover {
   border-color: rgba(248, 113, 113, 0.5);
   color: #fecaca;
 }
+.wildlife-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.wildlife-filters label {
+  display: grid;
+  flex: 1 1 100px;
+  gap: 4px;
+  color: #b7c9da;
+  font-size: 12px;
+}
+.wildlife-filters select {
+  width: 100%;
+  min-height: 32px;
+  padding: 3px 7px;
+  background: #142638;
+  border: 1px solid #405973;
+  border-radius: 5px;
+  color: #eef6ff;
+}
+.wildlife-history canvas {
+  width: 100%;
+  height: 112px;
+  display: block;
+  margin: 5px 0;
+}
+.citizen-decisions {
+  margin-top: 8px;
+}
+.citizen-decisions summary {
+  cursor: pointer;
+}
+.citizen-decisions ol {
+  margin: 5px 0 3px;
+  padding-inline-start: 20px;
+}
+.citizen-decisions li {
+  margin-bottom: 6px;
+}
+.citizen-decisions small {
+  display: block;
+  color: #b1c3d5;
+}
+
+.wildlife-annual {
+  margin: 10px 0;
+}
+.wildlife-annual summary {
+  cursor: pointer;
+  color: #c6d9e8;
+}
+.wildlife-annual table {
+  margin-top: 6px;
+}

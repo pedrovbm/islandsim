@@ -7,9 +7,10 @@ import (
 )
 
 type AnimalDispersal struct {
-	X    int      `json:"x"`
-	Y    int      `json:"y"`
-	Path [][2]int `json:"path,omitempty"`
+	X            int      `json:"x"`
+	Y            int      `json:"y"`
+	Path         [][2]int `json:"path,omitempty"`
+	OriginIsland int      `json:"originIsland,omitempty"`
 }
 
 func (e *Engine) stepAnimalDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal) bool {
@@ -39,6 +40,7 @@ func (e *Engine) stepAnimalDispersalLocked(a *Animal, kind animalKind, grid map[
 		if trip == nil {
 			return false
 		}
+		trip.OriginIsland = a.IslandID
 		a.Brain.Dispersal = trip
 	}
 	a.Brain.Behavior = "Flying to another habitat"
@@ -48,6 +50,7 @@ func (e *Engine) stepAnimalDispersalLocked(a *Animal, kind animalKind, grid map[
 		a.IslandID = tile.IslandID
 	}
 	if a.X == trip.X && a.Y == trip.Y {
+		e.recordWildlifeMoveLocked(a, trip.OriginIsland, a.IslandID)
 		a.Brain.Dispersal = nil
 	}
 	return true
@@ -61,7 +64,7 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 	patches := make(map[int]patch)
 	for i := range e.world.Tiles {
 		t := &e.world.Tiles[i]
-		if t.IslandID <= 0 || t.IslandID == a.IslandID || t.Biome != kind.habitat {
+		if t.IslandID <= 0 || t.IslandID == a.IslandID || t.Biome != kind.habitat || (kind.habitat == world.BiomeForest && e.wildlifeCoverLocked(t) < .45) {
 			continue
 		}
 		d := animalDistance(a.X, a.Y, t.X, t.Y)
@@ -70,7 +73,8 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 		}
 		score := float64(d)
 		for _, other := range grid[animalCell{t.IslandID, t.X / 8, t.Y / 8}] {
-			if other.Species == a.Species && other.Sex != a.Sex && !closeAnimalKin(a, other) {
+			if other.Species == a.Species && other.Sex != a.Sex && other.Brain.Health >= 55 &&
+				other.AgeDays >= kind.maturity && breedsTogether(a, other) && !closeAnimalKin(a, other) {
 				score -= 1700
 				break
 			}
@@ -94,7 +98,7 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 
 // Wolves and foxes leave a crowded patch or search beyond their local family for a mate.
 func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, barriers map[int]*Building) bool {
-	if (a.Species != "wolf" && a.Species != "fox") || a.DomesticGeneration > 0 {
+	if (a.Species != "wolf" && a.Species != "fox" && a.Species != "wildcat") || a.DomesticGeneration > 0 {
 		return false
 	}
 	if a.Brain.Dispersal != nil && len(a.Brain.Dispersal.Path) == 0 {
@@ -171,4 +175,55 @@ func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers map[int]
 		}
 	}
 	return nil
+}
+
+func (e *Engine) stepCodMigrationLocked(a *Animal, grid map[animalCell][]*Animal) bool {
+	if a.Species != "cod" {
+		return false
+	}
+	if a.Brain.Dispersal == nil {
+		if a.AgeDays < kindForAnimal("cod").maturity || a.Brain.Satiety < 42 ||
+			(e.tick+uint64(a.ID))%126 != 0 {
+			return false
+		}
+		var destination *Animal
+		best, localMates := 56*56+1, 0
+		nearbyAnimals(grid, a, 56, func(other *Animal, distance int) {
+			if other.Species != "cod" || other.Sex == a.Sex || closeAnimalKin(a, other) ||
+				other.AgeDays < kindForAnimal("cod").maturity || other.Brain.Dispersal != nil {
+				return
+			}
+			if distance < 14*14 {
+				localMates++
+			} else if distance < best && e.world.IsWater(other.X, other.Y) {
+				destination, best = other, distance
+			}
+		})
+		if localMates > 0 || destination == nil {
+			return false
+		}
+		path := e.world.FindSeaPath(a.X, a.Y, destination.X, destination.Y)
+		if len(path) < 2 || len(path) > 73 {
+			return false
+		}
+		a.Brain.Dispersal = &AnimalDispersal{X: destination.X, Y: destination.Y, OriginIsland: e.wildlifeIslandLocked(a), Path: path[1:]}
+	}
+	trip := a.Brain.Dispersal
+	a.Brain.Behavior = "Migrating between shoals"
+	for range 2 {
+		if len(trip.Path) == 0 {
+			a.Brain.Dispersal = nil
+			e.recordWildlifeMoveLocked(a, trip.OriginIsland, e.wildlifeIslandLocked(a))
+			break
+		}
+		next := trip.Path[0]
+		tile := e.world.At(next[0], next[1])
+		if tile == nil || !e.world.IsWater(tile.X, tile.Y) {
+			a.Brain.Dispersal = nil
+			break
+		}
+		a.X, a.Y, a.IslandID = tile.X, tile.Y, tile.IslandID
+		trip.Path = trip.Path[1:]
+	}
+	return true
 }

@@ -106,7 +106,21 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 
 	switch b.Kind {
 	case "hut", "arcology":
+		if b.Household != nil && b.Household.EggsCollected > 0 {
+			count("Eggs collected", b.Household.EggsCollected)
+		}
 		count("Residents", len(b.Occupants))
+		fowl := 0
+		for _, resident := range b.Occupants {
+			for _, a := range e.ownedWildlife[resident] {
+				if a.IslandID == b.IslandID && isFowl(a) && a.Brain.Health > 0 && !a.Traveling {
+					fowl++
+				}
+			}
+		}
+		if fowl > 0 {
+			count("Household fowl", fowl)
+		}
 		count("Vacant beds", max(0, b.Capacity()-len(b.Occupants)))
 		if b.Household != nil {
 			text("Household pantry", fmt.Sprintf("%.1f food", b.Household.Food))
@@ -159,6 +173,9 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 		text("Waste waiting on island", fmt.Sprintf("%.1f units", e.wasteByIsland[b.IslandID]))
 		text("Daily disposal capacity", fmt.Sprintf("%.0f units", wasteYardDailyCapacity))
 	case "farm":
+		if b.Fallow && b.Level < 4 {
+			text("Land use", "Fallow field with returning wild plants")
+		}
 		if b.CropFence > 0 && b.Level < 4 {
 			text("Crop fence", fmt.Sprintf("%d%% condition", b.CropFence))
 		}
@@ -166,6 +183,12 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 			text("Crops eaten by wildlife", fmt.Sprintf("%.1f units", b.CropLoss))
 		}
 		text("Food reserve", fmt.Sprintf("%.1f units", b.FoodReserve))
+		if b.PollinationGain > 0 {
+			text("Crops gained from pollination", fmt.Sprintf("%.1f units", b.PollinationGain))
+		}
+		if b.InsectCropLoss > 0 {
+			text("Crops lost to insects", fmt.Sprintf("%.1f units", b.InsectCropLoss))
+		}
 		count("Meals sold", b.Trades)
 	case "market", "guild_hall", "mall":
 		count("Completed trades", b.Trades)

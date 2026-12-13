@@ -192,7 +192,15 @@ export function createBuildingSystem(THREE, scene, texLib) {
     smokePuffs.push(puff);
   }
 
-  function buildFarm(g, lvl) {
+  function buildFarm(g, lvl, fallow) {
+    if (fallow && lvl < 4) {
+      addPart(g, unitBox, mat(0x68794e, 0.95), 0, 0.035, 0, 0.94, 0.07, 0.94);
+      for (const [x,z,color] of [[-.31,-.25,0x627a45],[.24,-.31,0x71894d],[.04,.06,0x7a8f49],[-.25,.31,0x567848],[.29,.24,0x82964e]]) {
+        addPart(g, unitCone, mat(color, 0.9), x, .118, z, .13, .16, .15);
+        addPart(g, unitCone, mat(color, 0.9), x+.09, .103, z+.08, .11, .13, .13);
+      }
+      return 0.42;
+    }
     if (lvl <= 1) {
       // Lvl 1: Tribal Garden Plot
       addPart(g, unitBox, texMat("farmGarden", 0xffffff, 0.94), 0, 0.04, 0, 0.94, 0.08, 0.94);
@@ -402,7 +410,7 @@ export function createBuildingSystem(THREE, scene, texLib) {
         break;
       }
       case "farm": {
-        fireY = buildFarm(g, b.lvl || 1);
+        fireY = buildFarm(g, b.lvl || 1, b.fallow);
         if (b.cropFence > 0 && b.lvl < 4) {
           const wood = mat(0x91704a, 0.94);
           for (const edge of [-0.48, 0.48]) {
@@ -933,7 +941,7 @@ export function createBuildingSystem(THREE, scene, texLib) {
           return !sites.has(tile) && !roadsByTile.has(tile);
         }) || [];
         const perimeter = visiblePerimeter.map(s => `${s.x},${s.y},${s.across}`).join(";");
-        const key = `${b.k}_${b.lvl}_${b.col || ""}_${Boolean(b.cropFence)}_${perimeter || ""}`;
+        const key = `${b.k}_${b.lvl}_${b.col || ""}_${Boolean(b.cropFence)}_${Boolean(b.fallow)}_${perimeter || ""}`;
         let entry = meshes.get(b.id);
 
         if (!entry || entry.key !== key) {

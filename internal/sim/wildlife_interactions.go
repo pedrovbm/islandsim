@@ -5,7 +5,7 @@ import (
 	"math"
 )
 
-const wildlifeViewRadius = 12
+const wildlifeViewRadius = 6
 
 // Wildlife incidents stay with an island across sessions.
 type WildlifeIncidents struct {
@@ -44,13 +44,17 @@ func (grid wildlifeCitizenGrid) nearby(x, y, radius int, visit func(*Citizen, fl
 }
 
 type wildlifeSettlements struct {
-	citizens wildlifeCitizenGrid
-	barriers map[int]*Building
+	citizens    wildlifeCitizenGrid
+	barriers    map[int]*Building
+	farmIslands map[int]bool
 }
 
 func (e *Engine) wildlifeSettlementsLocked() wildlifeSettlements {
-	sites := wildlifeSettlements{citizens: indexWildlifeCitizens(e.citizens), barriers: make(map[int]*Building)}
+	sites := wildlifeSettlements{citizens: indexWildlifeCitizens(e.citizens), barriers: make(map[int]*Building), farmIslands: make(map[int]bool)}
 	for _, b := range e.buildings {
+		if b.Kind == "farm" && b.Level < 4 && !b.Fallow && b.FoodReserve >= 1 && !b.OnFire {
+			sites.farmIslands[b.IslandID] = true
+		}
 		if b.Fortification == nil || b.OnFire || b.Fortification.Condition == 0 {
 			continue
 		}
@@ -75,8 +79,8 @@ func (e *Engine) recordWildlifeIncidentLocked(island int, update func(*WildlifeI
 
 // Wild wolves will risk approaching an exposed person when ordinary prey is scarce.
 func (e *Engine) seekHumanPreyLocked(a *Animal, sites wildlifeSettlements) bool {
-	if a.Species != "wolf" || a.DomesticGeneration > 0 || a.OwnerID != 0 ||
-		a.AgeDays < kindForAnimal(a.Species).maturity || a.Brain.Satiety >= 32 ||
+	if (a.Species != "wolf" && a.Species != "bear") || a.DomesticGeneration > 0 || a.OwnerID != 0 ||
+		a.AgeDays < kindForAnimal(a.Species).maturity || a.Brain.Satiety >= 32 || (a.Species == "bear" && (e.tick+uint64(a.ID))%5 != 0) ||
 		e.tick < a.Brain.HumanAvoidUntil {
 		return false
 	}
@@ -102,10 +106,10 @@ func (e *Engine) seekHumanPreyLocked(a *Animal, sites wildlifeSettlements) bool 
 	target.Health = max(0, target.Health-12-a.Brain.Boldness*14)
 	target.Happiness = max(0, target.Happiness-12)
 	target.LastWildlifeThreat = e.tick
-	target.AddLog(e.year, "Injured by a wild wolf")
+	target.AddLog(e.year, "Injured by a wild "+a.Species)
 	if target.Health == 0 {
 		a.Brain.MeatCache += 12
-		e.addChronicleLocked("society", fmt.Sprintf("%s died after a wild wolf attack.", target.FullName()))
+		e.addChronicleLocked("society", fmt.Sprintf("%s died after a wild %s attack.", target.FullName(), a.Species))
 	} else {
 		// A survivor drives the wolf off. The daily citizen phase can then react.
 		a.Brain.Health = max(1, a.Brain.Health-8-target.Traits.RiskTolerance*12)
@@ -121,7 +125,7 @@ func (e *Engine) seekHumanPreyLocked(a *Animal, sites wildlifeSettlements) bool 
 }
 
 func (e *Engine) seekCropsLocked(a *Animal, sites wildlifeSettlements) bool {
-	if a.OwnerID != 0 || a.Brain.Satiety >= 57 || (a.Species != "boar" && a.Species != "deer" && a.Species != "goat" && a.Species != "rabbit") {
+	if a.OwnerID != 0 || a.Brain.Satiety >= 57 || !sites.farmIslands[a.IslandID] || (a.Species != "boar" && a.Species != "deer" && a.Species != "goat" && a.Species != "rabbit") {
 		return false
 	}
 	var plot *Building
@@ -134,7 +138,7 @@ func (e *Engine) seekCropsLocked(a *Animal, sites wildlifeSettlements) bool {
 			}
 			b := e.buildingByTile[tile.Y*e.world.Width+tile.X]
 			dist := dx*dx + dy*dy
-			if b != nil && b.Kind == "farm" && b.Level < 4 && !b.OnFire && b.FoodReserve >= 1 && dist < best {
+			if b != nil && b.Kind == "farm" && b.Level < 4 && !b.Fallow && !b.OnFire && b.FoodReserve >= 1 && dist < best {
 				best, plot = dist, b
 			}
 		}
@@ -268,7 +272,7 @@ func (e *Engine) leaveWildlifeCarrionLocked(a *Animal) {
 }
 
 func (e *Engine) seekWildlifeCarrionLocked(a *Animal, barriers map[int]*Building) bool {
-	if len(e.wildCarrion) == 0 || (a.Species != "wolf" && a.Species != "fox") {
+	if len(e.wildCarrion) == 0 || (a.Species != "wolf" && a.Species != "fox" && a.Species != "bear" && a.Species != "wildcat") {
 		return false
 	}
 	x, y, best := a.X, a.Y, 65

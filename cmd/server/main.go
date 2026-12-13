@@ -189,6 +189,20 @@ func main() {
 		_ = json.NewEncoder(w).Encode(engine.Analytics())
 	})
 
+	mux.HandleFunc("GET /api/wildlife-history", func(w http.ResponseWriter, r *http.Request) {
+		island := -1
+		if raw := r.URL.Query().Get("island"); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil || value < 0 {
+				http.Error(w, "invalid island", http.StatusBadRequest)
+				return
+			}
+			island = value
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(engine.WildlifeReport(r.URL.Query().Get("species"), island))
+	})
+
 	mux.HandleFunc("/api/admin/verify", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

@@ -7,11 +7,12 @@ func TestWildlifeStreamsOnlyNearLivingCitizens(t *testing.T) {
 	c := e.citizens[0]
 	e.citizens = []*Citizen{c}
 	c.X, c.Y = 30, 30
-	near := e.newAnimalLocked(kindForAnimal("fox"), 36, 32, 1)
+	near := e.newAnimalLocked(kindForAnimal("fox"), 35, 32, 1)
 	far := e.newAnimalLocked(kindForAnimal("hawk"), 65, 65, 1)
 	e.world.At(near.X, near.Y).Discovered = true
 	e.world.At(far.X, far.Y).Discovered = true
 	e.animals = []*Animal{near, far}
+	e.insectPatches = nil
 
 	visible := e.visibleWildlifeLocked()
 	if len(visible) != 1 || visible[0].ID != near.ID {

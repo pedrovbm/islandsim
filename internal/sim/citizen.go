@@ -99,6 +99,7 @@ const (
 	ActWorkshop
 	ActReconcile
 	ActAttack
+	ActHusbandry
 	ActionCount
 )
 
@@ -162,6 +163,8 @@ func (a Action) String() string {
 		return "Seeking reconciliation"
 	case ActAttack:
 		return "Fighting a rival"
+	case ActHusbandry:
+		return "Tending animals"
 	default:
 		return "Resting"
 	}
@@ -226,6 +229,10 @@ type Building struct {
 	Trades           int             `json:"trades,omitempty"`
 	TradeVolume      float64         `json:"tradeVolume,omitempty"`
 	FoodReserve      float64         `json:"foodReserve,omitempty"`
+	PollinationGain  float64         `json:"pollinationGain,omitempty"`
+	InsectCropLoss   float64         `json:"insectCropLoss,omitempty"`
+	LastFarmWork     uint64          `json:"lastFarmWork,omitempty"`
+	Fallow           bool            `json:"fallow,omitempty"`
 	FarmCash         float64         `json:"farmCash,omitempty"`
 	Household        *HouseholdStock `json:"household,omitempty"`
 	Workshop         *WorkshopStock  `json:"workshop,omitempty"`
@@ -751,7 +758,7 @@ func (c *Citizen) DecideAction(
 				farm *= 0.78
 			}
 			if ctx.FoodPerCapita < 5 {
-				farm += (5-ctx.FoodPerCapita)*(3+c.Traits.Morality*3)
+				farm += (5 - ctx.FoodPerCapita) * (3 + c.Traits.Morality*3)
 			}
 			scores[ActFarm] = farm
 		} else {
@@ -965,6 +972,8 @@ func (c *Citizen) DecideAction(
 			c.Mind.Reason = "Responded to a personal grievance"
 		case ActWorkshop:
 			c.Mind.Reason = "Saw an opportunity to make or sell goods"
+		case ActHusbandry:
+			c.Mind.Reason = "The household flock could provide eggs and needed attention"
 		case ActRest, ActForage, ActFarm:
 			c.Mind.Reason = "Balanced energy and food supplies against other goals"
 		default:

@@ -216,6 +216,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
   let roadsGroup = null;
 
   let occupiedSet = new Set();
+  let clearedWoodland = new Set();
   let lastRoads = [];
 
   const dummy = new THREE.Object3D();
@@ -461,7 +462,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
       for (let tx = 0; tx < width; tx++) {
         const idx = ty * width + tx;
         const t = tiles[idx];
-        if ((!t.revealed && !peekFog) || occupiedSet.has(idx)) continue;
+        if ((!t.revealed && !peekFog) || occupiedSet.has(idx) || clearedWoodland.has(idx)) continue;
 
         let count = 0;
         if (t.biome === biomes.FOREST) {
@@ -736,7 +737,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
     worldToTile,
     heightAt,
 
-    build(worldData, buildings = [], roads = [], season = "Spring", showUndiscovered = false) {
+    build(worldData, buildings = [], roads = [], season = "Spring", showUndiscovered = false, cleared = []) {
       peekFog = showUndiscovered;
       width = worldData.width ?? worldData.w ?? 0;
       height = worldData.height ?? worldData.h ?? 0;
@@ -750,6 +751,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
         tiles[i] = readTile(rawTiles[i], biomes);
       }
 
+      clearedWoodland = new Set(cleared || []);
       occupiedSet = new Set();
       for (const b of buildings || []) occupiedSet.add(b.y * width + b.x);
       for (const r of roads || []) occupiedSet.add(r.y * width + r.x);
@@ -814,6 +816,13 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
 
       if (roadsChanged) rebuildRoads();
       if (occChanged) rebuildFoliage();
+    },
+
+    updateWoodland(cleared) {
+      if (!Array.isArray(cleared)) return;
+      if (cleared.length === clearedWoodland.size && cleared.every(index => clearedWoodland.has(index))) return;
+      clearedWoodland = new Set(cleared);
+      rebuildFoliage();
     },
 
     setPeekFog(enabled) {

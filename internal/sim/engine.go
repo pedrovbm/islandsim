@@ -78,24 +78,25 @@ type InitMessage struct {
 }
 
 type TickMessage struct {
-	Type      string           `json:"type"`
-	Tick      uint64           `json:"tick"`
-	Year      int              `json:"year"`
-	Day       int              `json:"day"`
-	Season    string           `json:"season"`
-	Speed     int              `json:"speed"`
-	Totals    world.Totals     `json:"totals"`
-	Stats     PopStats         `json:"stats"`
-	Buildings []*Building      `json:"buildings"`
-	Roads     []*Road          `json:"roads,omitempty"`
-	Animals   []AnimalRender   `json:"animals"`
-	Citizens  []CitizenRender  `json:"citizens"`
-	Vehicles  []VehicleRender  `json:"vehicles,omitempty"`
-	Ships     []ShipRender     `json:"ships,omitempty"`
-	Aircraft  []AircraftRender `json:"aircraft,omitempty"`
-	Revealed  []int            `json:"revealed,omitempty"`
-	Events    []string         `json:"events,omitempty"`
-	Anomalies []AnomalyStatus  `json:"anomalies"`
+	Type            string           `json:"type"`
+	Tick            uint64           `json:"tick"`
+	Year            int              `json:"year"`
+	Day             int              `json:"day"`
+	Season          string           `json:"season"`
+	Speed           int              `json:"speed"`
+	Totals          world.Totals     `json:"totals"`
+	Stats           PopStats         `json:"stats"`
+	Buildings       []*Building      `json:"buildings"`
+	Roads           []*Road          `json:"roads,omitempty"`
+	Animals         []AnimalRender   `json:"animals"`
+	ClearedWoodland []int            `json:"clearedWoodland"`
+	Citizens        []CitizenRender  `json:"citizens"`
+	Vehicles        []VehicleRender  `json:"vehicles,omitempty"`
+	Ships           []ShipRender     `json:"ships,omitempty"`
+	Aircraft        []AircraftRender `json:"aircraft,omitempty"`
+	Revealed        []int            `json:"revealed,omitempty"`
+	Events          []string         `json:"events,omitempty"`
+	Anomalies       []AnomalyStatus  `json:"anomalies"`
 }
 
 type Engine struct {
@@ -134,19 +135,25 @@ type Engine struct {
 	aircraft       []*Aircraft
 	nextAircraftID int
 
-	crudeByIsland     map[int]float64
-	fuelByIsland      map[int]float64
-	woodByIsland      map[int]float64
-	stoneByIsland     map[int]float64
-	crimeByIsland     map[int]float64
-	wasteByIsland     map[int]float64
-	pendingBurials    map[int]int
-	animals           []*Animal
-	wildGrass         map[int]grassUse
-	wildlifeIncidents map[int]WildlifeIncidents
-	wildCarrion       map[int]WildlifeCarrion
-	nextAnimalID      int
-	islandAnchors     map[int][2]int
+	crudeByIsland      map[int]float64
+	fuelByIsland       map[int]float64
+	woodByIsland       map[int]float64
+	stoneByIsland      map[int]float64
+	crimeByIsland      map[int]float64
+	wasteByIsland      map[int]float64
+	pendingBurials     map[int]int
+	animals            []*Animal
+	wildGrass          map[int]grassUse
+	wildlifeIncidents  map[int]WildlifeIncidents
+	wildCarrion        map[int]WildlifeCarrion
+	wildlifeEvents     map[int]map[string]WildlifeEvents
+	wildlifeHistory    []WildlifeYear
+	wildlifeCoasts     []int
+	habitatDisturbance map[int]HabitatDisturbance
+	insectPatches      []InsectPatch
+	ownedWildlife      map[int][]*Animal
+	nextAnimalID       int
+	islandAnchors      map[int][2]int
 
 	techUnlocked        map[string]TechRecord
 	techProgress        map[string]float64
@@ -239,7 +246,6 @@ func (e *Engine) initWorldLocked(seed int64) {
 	e.shoreline = nil
 	e.wasteByIsland = make(map[int]float64)
 	e.pendingBurials = make(map[int]int)
-	e.initWildlifeLocked()
 	e.tick = 0
 	e.year = 1
 	e.day = 1
@@ -259,6 +265,7 @@ func (e *Engine) initWorldLocked(seed int64) {
 
 	e.roads = nil
 	e.roadByTile = make(map[int]*Road)
+	e.initWildlifeLocked()
 	e.roadsDirty = true
 	e.vehicles = nil
 	e.nextVehicleID = 1
@@ -401,10 +408,12 @@ func (e *Engine) stepDayLocked() {
 	e.tick++
 	e.day++
 	if e.day > DaysPerYear {
+		e.closeWildlifeYearLocked()
 		e.day = 1
 		e.year++
 	}
 	season := seasonForDay(e.day)
+	e.stepInsectsLocked(season)
 
 	if e.tick%5 == 0 {
 		e.world.RegenerateResources(season)
@@ -736,6 +745,7 @@ func (e *Engine) stepDayLocked() {
 			if prev != c.Profession {
 				adjustStaffCount(st, prev, -1)
 				adjustStaffCount(st, c.Profession, 1)
+				e.recordDecisionLocked(c, "Work", "Became "+c.Profession.String(), careerDecisionReason(c, ctx))
 			}
 		}
 
@@ -866,6 +876,7 @@ func (e *Engine) stepDayLocked() {
 			c.GoalDays--
 		} else {
 			modFn := func(scores *ActionScores) {
+				e.considerTamingOpportunityLocked(c, encounterGrid, scores)
 				e.evaluatePersonalChoicesLocked(c, d, scores)
 				if anomCtx != nil {
 					e.modifyCitizenUtilityLocked(anomCtx, c, scores)
@@ -1040,6 +1051,7 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 			c.Wealth -= 18
 		}
 		e.detachVehicleLocked(c)
+		e.loadVoyageAnimalsLocked(c, wx, wy)
 		c.X, c.Y = float64(wx), float64(wy)
 		c.OnBoat, c.RiverBoat, c.ReturningHome = true, false, false
 		c.SeaPath, c.SeaPathIdx = seaPath, 1
@@ -1157,6 +1169,7 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 		if curr.IslandID != c.IslandID {
 			if !c.ReturningHome && !e.decideSettlementLocked(c, curr) {
 				c.AddLog(e.year, "Explored a foreign coast and chose to return home")
+				e.recordDecisionLocked(c, "Voyage", "Returned after exploring", "Settling on the new coast scored lower than returning home")
 				e.returnFromVoyageLocked(c, nx, ny)
 				return
 			}
@@ -1170,6 +1183,7 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 				e.finishVoyageLocked(c, 0.8)
 				e.settlersMoved++
 				c.AddLog(e.year, fmt.Sprintf("Chose to settle on Island #%d", curr.IslandID))
+				e.recordDecisionLocked(c, "Voyage", fmt.Sprintf("Settled on Island #%d", curr.IslandID), "The new coast offered a better chance to settle given food, traits and companions")
 				if newly := e.world.RevealIsland(curr.IslandID); len(newly) > 0 {
 					e.pendingRevealed = append(e.pendingRevealed, newly...)
 				}
@@ -1341,6 +1355,7 @@ func (e *Engine) tryReproduceLocked(mother *Citizen, pendingBirths int) *Citizen
 }
 
 func (e *Engine) destroyBuildingLocked(b *Building, reason string) {
+	e.disturbHabitatLocked(e.world.At(b.X, b.Y), 1)
 	delete(e.buildingByID, b.ID)
 	delete(e.buildingByTile, b.Y*e.world.Width+b.X)
 	kept := e.buildings[:0]
@@ -1701,6 +1716,10 @@ func (e *Engine) executeActionLocked(
 
 	case ActWorkshop:
 		e.executeWorkshopLocked(c, rx, ry, techBonus)
+
+	case ActHusbandry:
+		e.leaveBuildingLocked(c)
+		e.executeHusbandryLocked(c)
 
 	case ActAttack, ActReconcile:
 		e.executeRivalryLocked(c)
@@ -2705,6 +2724,7 @@ func (e *Engine) ensureWoodLocked(c *Citizen, rx, ry int, needed, techBonus floa
 			t := e.world.At(tx, ty)
 			chop := math.Min(t.Wood, (4.4+c.Traits.WorkEthic*2.2)*techBonus)
 			t.Wood -= chop
+			e.disturbHabitatLocked(t, chop/math.Max(12, t.MaxWood))
 			c.WoodStock += chop
 			if c.WoodStock > needed+10 {
 				surplus := c.WoodStock - (needed + 4)
@@ -2965,9 +2985,13 @@ func (e *Engine) createBuildingLocked(kind string, level, x, y, islandID int) *B
 		Y:        y,
 		IslandID: islandID,
 	}
+	if kind == "farm" {
+		b.LastFarmWork = e.tick
+	}
 	e.nextBuildingID++
 	e.buildings = append(e.buildings, b)
 	e.buildingByID[b.ID] = b
+	e.disturbHabitatLocked(e.world.At(x, y), 1)
 	e.buildingByTile[y*e.world.Width+x] = b
 	e.connectBuildingToRoadsLocked(b)
 	e.notifyAnomaliesLocked(WorldEvent{Kind: "building_created", IslandID: islandID, Detail: kind})
@@ -3236,23 +3260,24 @@ func (e *Engine) tickStateLocked(revealed []int) TickMessage {
 	}
 
 	return TickMessage{
-		Type:      "tick",
-		Tick:      e.tick,
-		Year:      e.year,
-		Day:       e.day,
-		Season:    seasonForDay(e.day),
-		Speed:     e.speed,
-		Totals:    e.world.Totals(),
-		Stats:     e.computePopStatsLocked(),
-		Buildings: e.buildings,
-		Animals:   e.visibleWildlifeLocked(),
-		Citizens:  renders,
-		Vehicles:  e.vehicleRendersLocked(),
-		Ships:     e.shipRendersLocked(),
-		Aircraft:  e.aircraftRendersLocked(),
-		Revealed:  revealed,
-		Events:    append([]string(nil), e.recentEvents...),
-		Anomalies: e.anomalyStatusesLocked(),
+		Type:            "tick",
+		Tick:            e.tick,
+		Year:            e.year,
+		Day:             e.day,
+		Season:          seasonForDay(e.day),
+		Speed:           e.speed,
+		Totals:          e.world.Totals(),
+		Stats:           e.computePopStatsLocked(),
+		Buildings:       e.buildings,
+		Animals:         e.visibleWildlifeLocked(),
+		ClearedWoodland: e.clearedWoodlandLocked(),
+		Citizens:        renders,
+		Vehicles:        e.vehicleRendersLocked(),
+		Ships:           e.shipRendersLocked(),
+		Aircraft:        e.aircraftRendersLocked(),
+		Revealed:        revealed,
+		Events:          append([]string(nil), e.recentEvents...),
+		Anomalies:       e.anomalyStatusesLocked(),
 	}
 }
 
