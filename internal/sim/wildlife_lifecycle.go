@@ -147,7 +147,7 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 	owner := e.citizenByID[a.OwnerID]
 	if owner != nil && owner.Health > 0 {
 		x, y := int(math.Round(owner.X)), int(math.Round(owner.Y))
-		if owner.OnBoat && (a.Traveling || (a.IslandID == owner.IslandID && animalDistance(a.X, a.Y, x, y) <= 9)) {
+		if owner.OnBoat && (a.Traveling || (a.PenID == 0 && a.IslandID == owner.IslandID && animalDistance(a.X, a.Y, x, y) <= 9)) {
 			a.Traveling = true
 			a.X, a.Y = x, y
 			a.Brain.Behavior = "Traveling with companion"
@@ -174,6 +174,10 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 		a.X, a.Y = x, y
 	}
 
+	if pen := e.animalPenLocked(a); pen != nil {
+		e.stepPennedAnimalLocked(a, kind, pen, sites.barriers)
+		return
+	}
 	if e.driveWildlifeOutLocked(a, sites.barriers) {
 		return
 	}
@@ -476,7 +480,7 @@ func opportunisticSmallPrey(species string) bool {
 
 func wildlifeCanBePrey(species string) bool {
 	switch species {
-	case "boar", "deer", "goat", "rabbit", "pheasant", "junglefowl", "chicken", "lizard", "herring":
+	case "boar", "deer", "goat", "aurochs", "cattle", "rabbit", "pheasant", "junglefowl", "chicken", "lizard", "herring":
 		return true
 	default:
 		return false
@@ -486,7 +490,7 @@ func wildlifeCanBePrey(species string) bool {
 func animalCanPreyOn(predator, prey *Animal) bool {
 	switch predator.Species {
 	case "wolf", "dog":
-		return prey.Species == "deer" || prey.Species == "goat" || prey.Species == "boar"
+		return prey.Species == "deer" || prey.Species == "goat" || prey.Species == "boar" || isLivestock(prey) && prey.AgeDays < 300
 	case "fox":
 		return prey.Species == "rabbit" || prey.Species == "lizard" ||
 			((prey.Species == "pheasant" || prey.Species == "junglefowl" || prey.Species == "chicken") && prey.AgeDays < 190)
@@ -495,7 +499,7 @@ func animalCanPreyOn(predator, prey *Animal) bool {
 	case "boar":
 		return prey.Species == "rabbit" && prey.AgeDays < 60
 	case "bear":
-		return (prey.Species == "deer" || prey.Species == "goat") && prey.AgeDays < 190
+		return (prey.Species == "deer" || isLivestock(prey)) && prey.AgeDays < 190
 	case "wildcat", "cat":
 		return prey.Species == "rabbit" || ((prey.Species == "pheasant" || prey.Species == "junglefowl" || prey.Species == "chicken") && prey.AgeDays < 105)
 	case "cod":
@@ -650,6 +654,7 @@ func blockedWildlifeBuilding(b *Building, insects bool) bool {
 
 func (e *Engine) moveAnimalWithBarriersLocked(a *Animal, tx, ty int, barriers *wildlifeBarriers) {
 	class := kindForAnimal(a.Species).class
+	pen := e.animalPenLocked(a)
 	dx, dy := max(-1, min(1, tx-a.X)), max(-1, min(1, ty-a.Y))
 	for _, step := range [3][2]int{{dx, dy}, {dx, 0}, {0, dy}} {
 		x, y := a.X+step[0], a.Y+step[1]
@@ -667,6 +672,9 @@ func (e *Engine) moveAnimalWithBarriersLocked(a *Animal, tx, ty int, barriers *w
 		if tile == nil || tile.IslandID != a.IslandID || (class != "bird" && !e.world.IsWalkable(x, y)) {
 			continue
 		}
+		if pen != nil && insidePen(pen, a.X, a.Y) && !insidePen(pen, x, y) {
+			continue
+		}
 		if a.OwnerID == 0 {
 			if barrier := barriers.crossing(a.X, a.Y, x, y); barrier != nil {
 				e.stressTimberFenceLocked(a, barrier)
@@ -678,7 +686,7 @@ func (e *Engine) moveAnimalWithBarriersLocked(a *Animal, tx, ty int, barriers *w
 		}
 		key := y*e.world.Width + x
 		if class != "bird" {
-			if b := e.buildingByTile[key]; blockedWildlifeBuilding(b, false) {
+			if b := e.buildingByTile[key]; b != pen && blockedWildlifeBuilding(b, false) {
 				if a.OwnerID == 0 && (a.Species == "boar" || a.Species == "deer") &&
 					e.tick >= a.Brain.NextImpact && a.roll() < 0.16 {
 					a.Brain.NextImpact = e.tick + 30
@@ -698,7 +706,7 @@ func breedsTogether(a, b *Animal) bool {
 		return false
 	}
 	switch family {
-	case "wolf", "wildcat", "junglefowl":
+	case "wolf", "wildcat", "junglefowl", "aurochs", "goat":
 		return (a.DomesticGeneration > 0) == (b.DomesticGeneration > 0)
 	default:
 		return true
@@ -713,6 +721,8 @@ func wildlifeLineage(species string) string {
 		return "wildcat"
 	case "chicken":
 		return "junglefowl"
+	case "cattle":
+		return "aurochs"
 	default:
 		return species
 	}
@@ -850,6 +860,10 @@ func (e *Engine) deliverAnimalLocked(mother *Animal) *Animal {
 		if pregnancy.DomesticGeneration >= chickenGenerations {
 			species = "chicken"
 		}
+	case "aurochs":
+		if pregnancy.DomesticGeneration >= cattleGenerations {
+			species = "cattle"
+		}
 	}
 	child := e.newAnimalLocked(kindForAnimal(species), mother.X, mother.Y, mother.IslandID)
 	child.Generation, child.DomesticGeneration = pregnancy.Generation, pregnancy.DomesticGeneration
@@ -857,6 +871,11 @@ func (e *Engine) deliverAnimalLocked(mother *Animal) *Animal {
 	child.Brain.Boldness = pregnancy.Boldness
 	if child.DomesticGeneration > 0 {
 		child.OwnerID = mother.OwnerID
+		child.PenID = mother.PenID
+		if isLivestock(mother) {
+			mother.MilkUntil = e.tick + 130
+			mother.NextMilkDay = e.tick + 7
+		}
 	}
 	mother.Pregnancy = nil
 	mother.Brain.Courtship = nil

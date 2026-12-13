@@ -28,18 +28,18 @@ func (s BoundarySegment) adjacentTile() (int, int) {
 
 func (e *Engine) fortificationLocked(island int) *Building {
 	for _, b := range e.buildings {
-		if b.IslandID == island && b.Fortification != nil {
+		if b.IslandID == island && b.Kind == "fortification" && b.Fortification != nil {
 			return b
 		}
 	}
 	return nil
 }
 
-func (e *Engine) fortificationLevelLocked() int {
+func (e *Engine) fortificationLevelLocked(island int) int {
 	switch {
-	case e.hasTechLocked("engineering") && e.hasTechLocked("civic_law"):
+	case e.knowsPracticeLocked(island, "engineering") && e.knowsPracticeLocked(island, "masonry") && e.knowsPracticeLocked(island, "civic_law"):
 		return 3
-	case e.hasTechLocked("masonry"):
+	case e.knowsPracticeLocked(island, "masonry"):
 		return 2
 	default:
 		return 1
@@ -138,7 +138,7 @@ func (e *Engine) finishFortificationLocked(c *Citizen, b *Building, rx, ry int, 
 		level, x, y = b.Level+1, b.X, b.Y
 		if b.Fortification.Condition < 65 {
 			repairing, level = true, b.Level
-		} else if level > e.fortificationLevelLocked() {
+		} else if level > e.fortificationLevelLocked(c.IslandID) {
 			c.BuildProject = ProjectNone
 			c.ClearGoal()
 			return

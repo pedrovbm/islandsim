@@ -32,18 +32,20 @@ type WorldSnapshot struct {
 	Speed  int          `json:"speed"`
 	DayAcc float64      `json:"dayAcc"`
 
-	NextCitizenID    int            `json:"nextCitizenId"`
-	NextBuildingID   int            `json:"nextBuildingId"`
-	NextExpeditionID int            `json:"nextExpeditionId,omitempty"`
-	VoyagesPlanned   int            `json:"voyagesPlanned,omitempty"`
-	VoyagesDeparted  int            `json:"voyagesDeparted,omitempty"`
-	VoyagesReturned  int            `json:"voyagesReturned,omitempty"`
-	SettlersMoved    int            `json:"settlersMoved,omitempty"`
-	RivalryDeaths    int            `json:"rivalryDeaths,omitempty"`
-	Citizens         []*Citizen     `json:"citizens"`
-	NamesByID        map[int]string `json:"namesById"`
-	Buildings        []*Building    `json:"buildings"`
-	Roads            []*Road        `json:"roads"`
+	NextCitizenID      int                       `json:"nextCitizenId"`
+	NextBuildingID     int                       `json:"nextBuildingId"`
+	NextExpeditionID   int                       `json:"nextExpeditionId,omitempty"`
+	VoyagesPlanned     int                       `json:"voyagesPlanned,omitempty"`
+	VoyageOutcome      VoyageOutcome             `json:"voyageOutcome,omitempty"`
+	SettlementFounders map[int]SettlementFounder `json:"settlementFounders,omitempty"`
+	VoyagesDeparted    int                       `json:"voyagesDeparted,omitempty"`
+	VoyagesReturned    int                       `json:"voyagesReturned,omitempty"`
+	SettlersMoved      int                       `json:"settlersMoved,omitempty"`
+	RivalryDeaths      int                       `json:"rivalryDeaths,omitempty"`
+	Citizens           []*Citizen                `json:"citizens"`
+	NamesByID          map[int]string            `json:"namesById"`
+	Buildings          []*Building               `json:"buildings"`
+	Roads              []*Road                   `json:"roads"`
 
 	CrudeByIsland      map[int]float64                   `json:"crudeByIsland"`
 	FuelByIsland       map[int]float64                   `json:"fuelByIsland"`
@@ -64,6 +66,7 @@ type WorldSnapshot struct {
 	IslandAnchors      map[int][2]int                    `json:"islandAnchors"`
 
 	TechUnlocked     map[string]TechRecord      `json:"techUnlocked"`
+	IslandPractices  map[int]map[string]bool    `json:"islandPractices,omitempty"`
 	TechProgress     map[string]float64         `json:"techProgress"`
 	ResearchEvidence map[int]map[string]float64 `json:"researchEvidence,omitempty"`
 	LastStudyTick    map[string]uint64          `json:"lastStudyTick,omitempty"`
@@ -128,6 +131,8 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 		NextBuildingID:     e.nextBuildingID,
 		NextExpeditionID:   e.nextExpeditionID,
 		VoyagesPlanned:     e.voyagesPlanned,
+		VoyageOutcome:      e.voyageOutcome,
+		SettlementFounders: e.settlementFounders,
 		VoyagesDeparted:    e.voyagesDeparted,
 		VoyagesReturned:    e.voyagesReturned,
 		SettlersMoved:      e.settlersMoved,
@@ -154,6 +159,7 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 		NextAnimalID:       e.nextAnimalID,
 		IslandAnchors:      e.islandAnchors,
 		TechUnlocked:       e.techUnlocked,
+		IslandPractices:    e.islandPractices,
 		TechProgress:       e.techProgress,
 		ResearchEvidence:   e.researchEvidence,
 		LastStudyTick:      e.lastStudyTick,
@@ -276,8 +282,14 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	e.nextExpeditionID = max(1, snap.NextExpeditionID)
 	e.voyagesPlanned, e.settlersMoved, e.rivalryDeaths = snap.VoyagesPlanned, snap.SettlersMoved, snap.RivalryDeaths
 	e.voyagesDeparted, e.voyagesReturned = snap.VoyagesDeparted, snap.VoyagesReturned
+	e.voyageOutcome, e.settlementFounders = snap.VoyageOutcome, snap.SettlementFounders
 	e.citizens = snap.Citizens
 	e.buildings = snap.Buildings
+	for _, b := range e.buildings {
+		if b.Kind == "hut" && b.Level == 2 && b.Architecture == "" {
+			b.Architecture = "stone"
+		}
+	}
 
 	e.citizenByID = make(map[int]*Citizen, len(e.citizens))
 	for _, c := range e.citizens {
@@ -381,6 +393,7 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	e.spawnY = snap.SpawnY
 
 	e.techUnlocked = snap.TechUnlocked
+	e.islandPractices = snap.IslandPractices
 	e.techProgress = snap.TechProgress
 	e.lastStudyTick = snap.LastStudyTick
 	if e.lastStudyTick == nil {

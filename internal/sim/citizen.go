@@ -213,6 +213,10 @@ func inheritTraits(rng *rand.Rand, a, b Traits) Traits {
 }
 
 type Building struct {
+	Pen              *LivestockPen   `json:"pen,omitempty"`
+	Architecture     string          `json:"arch,omitempty"`
+	BuiltYear        int             `json:"builtYear,omitempty"`
+	RenovatedYear    int             `json:"renovatedYear,omitempty"`
 	ID               int             `json:"id"`
 	Kind             string          `json:"k"`
 	Level            int             `json:"lvl"`
@@ -249,7 +253,7 @@ func (b *Building) Capacity() int {
 }
 
 func (b *Building) DisplayName() string {
-	return buildingDisplayName(b.Kind, b.Level)
+	return b.architecturalDisplayName()
 }
 
 type Citizen struct {
@@ -978,7 +982,7 @@ func (c *Citizen) DecideAction(
 		case ActWorkshop:
 			c.Mind.Reason = "Saw an opportunity to make or sell goods"
 		case ActHusbandry:
-			c.Mind.Reason = "The household flock could provide eggs and needed attention"
+			c.Mind.Reason = "The household animals could provide food and needed attention"
 		case ActRest, ActForage, ActFarm:
 			c.Mind.Reason = "Balanced energy and food supplies against other goals"
 		default:

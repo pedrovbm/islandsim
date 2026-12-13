@@ -39,18 +39,23 @@ type ProfessionCount struct {
 }
 
 type CitizenChoiceSummary struct {
-	VoyagePlans      int    `json:"voyagePlans"`
-	VoyageDepartures int    `json:"voyageDepartures"`
-	VoyageReturns    int    `json:"voyageReturns"`
-	SettlersMoved    int    `json:"settlersMoved"`
-	FeudDeaths       int    `json:"feudDeaths"`
-	FriendshipTies   int    `json:"friendshipTies"`
-	RivalryTies      int    `json:"rivalryTies"`
-	LearningEpisodes uint64 `json:"learningEpisodes"`
+	VoyageOutcome    VoyageOutcome             `json:"voyageOutcome"`
+	Founders         map[int]SettlementFounder `json:"founders,omitempty"`
+	VoyagePlans      int                       `json:"voyagePlans"`
+	VoyageDepartures int                       `json:"voyageDepartures"`
+	VoyageReturns    int                       `json:"voyageReturns"`
+	SettlersMoved    int                       `json:"settlersMoved"`
+	FeudDeaths       int                       `json:"feudDeaths"`
+	FriendshipTies   int                       `json:"friendshipTies"`
+	RivalryTies      int                       `json:"rivalryTies"`
+	LearningEpisodes uint64                    `json:"learningEpisodes"`
 }
 
 func (e *Engine) citizenChoicesLocked() CitizenChoiceSummary {
-	out := CitizenChoiceSummary{VoyagePlans: e.voyagesPlanned, VoyageDepartures: e.voyagesDeparted, VoyageReturns: e.voyagesReturned, SettlersMoved: e.settlersMoved, FeudDeaths: e.rivalryDeaths}
+	out := CitizenChoiceSummary{VoyageOutcome: e.voyageOutcome, Founders: make(map[int]SettlementFounder, len(e.settlementFounders)), VoyagePlans: e.voyagesPlanned, VoyageDepartures: e.voyagesDeparted, VoyageReturns: e.voyagesReturned, SettlersMoved: e.settlersMoved, FeudDeaths: e.rivalryDeaths}
+	for island, founder := range e.settlementFounders {
+		out.Founders[island] = founder
+	}
 	for _, citizen := range e.citizens {
 		if citizen.Mind == nil {
 			continue

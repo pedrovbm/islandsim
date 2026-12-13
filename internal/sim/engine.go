@@ -109,21 +109,23 @@ type Engine struct {
 	speed  int
 	dayAcc float64
 
-	nextCitizenID    int
-	nextBuildingID   int
-	nextExpeditionID int
-	voyagesPlanned   int
-	voyagesDeparted  int
-	voyagesReturned  int
-	settlersMoved    int
-	rivalryDeaths    int
-	citizens         []*Citizen
-	citizenByID      map[int]*Citizen
-	namesByID        map[int]string
-	shoreline        []int
-	buildings        []*Building
-	buildingByID     map[int]*Building
-	buildingByTile   map[int]*Building
+	nextCitizenID      int
+	nextBuildingID     int
+	nextExpeditionID   int
+	voyagesPlanned     int
+	voyagesDeparted    int
+	voyagesReturned    int
+	voyageOutcome      VoyageOutcome
+	settlementFounders map[int]SettlementFounder
+	settlersMoved      int
+	rivalryDeaths      int
+	citizens           []*Citizen
+	citizenByID        map[int]*Citizen
+	namesByID          map[int]string
+	shoreline          []int
+	buildings          []*Building
+	buildingByID       map[int]*Building
+	buildingByTile     map[int]*Building
 
 	roads          []*Road
 	roadByTile     map[int]*Road
@@ -156,6 +158,7 @@ type Engine struct {
 	islandAnchors      map[int][2]int
 
 	techUnlocked        map[string]TechRecord
+	islandPractices     map[int]map[string]bool
 	techProgress        map[string]float64
 	researchEvidence    map[int]map[string]float64
 	lastStudyTick       map[string]uint64
@@ -255,6 +258,8 @@ func (e *Engine) initWorldLocked(seed int64) {
 	e.nextExpeditionID = 1
 	e.voyagesPlanned, e.settlersMoved, e.rivalryDeaths = 0, 0, 0
 	e.voyagesDeparted, e.voyagesReturned = 0, 0
+	e.voyageOutcome = VoyageOutcome{}
+	e.settlementFounders = make(map[int]SettlementFounder)
 	e.citizens = nil
 	e.citizenByID = make(map[int]*Citizen)
 	e.namesByID = make(map[int]string)
@@ -512,15 +517,21 @@ func (e *Engine) stepDayLocked() {
 		m[p]++
 	}
 
-	newHomeBeds := 6
-	if e.hasTechLocked("masonry") {
-		newHomeBeds = 10
+	newHomeBeds := func(c *Citizen) int {
+		if c.StoneStock >= 8 && e.knowsPracticeLocked(c.IslandID, "masonry") {
+			return 10
+		}
+		return 6
 	}
 
 	projectNeed := func(d IslandDemand, p BuildProject) int {
 		switch p {
 		case ProjectCampfire:
 			return d.CampfireNeed
+		case ProjectRenovate:
+			return d.RenovationNeed
+		case ProjectWindmill:
+			return d.WindmillNeed
 		case ProjectFarm:
 			return d.FarmNeed
 		case ProjectCityHall:
@@ -598,7 +609,7 @@ func (e *Engine) stepDayLocked() {
 		switch c.BuildProject {
 		case ProjectHouse:
 			if reservedBeds[c.IslandID] < d.HousingDeficit {
-				reservedBeds[c.IslandID] += newHomeBeds
+				reservedBeds[c.IslandID] += newHomeBeds(c)
 			} else {
 				c.BuildProject = ProjectNone
 			}
@@ -650,6 +661,8 @@ func (e *Engine) stepDayLocked() {
 		ProjectArcology,
 		ProjectSpaceport,
 		ProjectPark,
+		ProjectWindmill,
+		ProjectRenovate,
 	}
 
 	nextUnreservedCivic := func(isl int, d IslandDemand) BuildProject {
@@ -842,16 +855,17 @@ func (e *Engine) stepDayLocked() {
 			c.VehicleID = 0
 		}
 
-		canUpgradeOwn := false
-		if b := e.buildingByID[c.HomeID]; b != nil && b.Kind == "hut" && b.IslandID == c.IslandID && b.Level < e.maxHomeLevelAtLocked(b.X, b.Y, b.IslandID) {
-			canUpgradeOwn = true
+		canUpgradeOwn, canRenovateOwn := false, false
+		if b := e.buildingByID[c.HomeID]; b != nil && b.Kind == "hut" && b.IslandID == c.IslandID && !b.OnFire {
+			canUpgradeOwn = b.Level < e.maxHomeLevelAtLocked(b.X, b.Y, b.IslandID)
+			canRenovateOwn = e.renovationAvailableLocked(b)
 		}
 		hasHouseNeed := c.BuildProject == ProjectHouse || (d.HousingDeficit-reservedBeds[c.IslandID]) > 0
 		nextCivic := nextUnreservedCivic(c.IslandID, d)
 		hasCivicNeed := (c.BuildProject >= ProjectMarket && c.BuildProject != ProjectShrine) || nextCivic != ProjectNone
 		hasUpgradeNeed := c.BuildProject == ProjectUpgrade || c.BuildProject == ProjectUpgradeFarm ||
 			(d.UpgradeableFarms > 0 && c.Profession == ProfBuilder) ||
-			(d.UpgradeableHomes > 0 && (c.Profession == ProfBuilder || canUpgradeOwn))
+			(d.UpgradeableHomes > 0 && (c.Profession == ProfBuilder || canUpgradeOwn)) || canRenovateOwn
 		hasAnyBuildNeed := hasHouseNeed || hasCivicNeed || hasUpgradeNeed
 
 		keepGoal := c.GoalDays > 0 && c.GoalAction != ActIdle
@@ -920,10 +934,13 @@ func (e *Engine) stepDayLocked() {
 					nextCivic == ProjectPower || nextCivic == ProjectOilRig || nextCivic == ProjectGasStation
 				if urgentHousing && hasHouseNeed {
 					c.BuildProject = ProjectHouse
-					reservedBeds[c.IslandID] += newHomeBeds
+					reservedBeds[c.IslandID] += newHomeBeds(c)
 				} else if urgentGrid {
 					c.BuildProject = nextCivic
 					incRes(c.IslandID, nextCivic)
+				} else if canRenovateOwn && !hasHouseNeed && projectNeed(d, ProjectRenovate) > resCount(c.IslandID, ProjectRenovate) && c.choiceNoise(e.rng) < c.Traits.Ambition*.45 {
+					c.BuildProject = ProjectRenovate
+					incRes(c.IslandID, ProjectRenovate)
 				} else if nextCivic != ProjectNone {
 					c.BuildProject = nextCivic
 					incRes(c.IslandID, nextCivic)
@@ -934,7 +951,7 @@ func (e *Engine) stepDayLocked() {
 					reservedBeds[c.IslandID] += 4
 				} else if hasHouseNeed {
 					c.BuildProject = ProjectHouse
-					reservedBeds[c.IslandID] += newHomeBeds
+					reservedBeds[c.IslandID] += newHomeBeds(c)
 				} else if d.UpgradeableFarms > 0 && c.Profession == ProfBuilder {
 					c.BuildProject = ProjectUpgradeFarm
 				} else if d.UpgradeableHomes > 0 {
@@ -1011,7 +1028,7 @@ func (e *Engine) stepDayLocked() {
 }
 
 func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
-	if !e.canVoyageLocked() && !c.OnBoat {
+	if !e.canVoyageLocked(c.IslandID) && !c.OnBoat {
 		e.finishVoyageLocked(c, -0.25)
 		return
 	}
@@ -1022,7 +1039,12 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 			return
 		}
 		if e.tick > c.Mind.PlanUntil || c.Health < 45 || c.Food < 28 {
+			e.voyageOutcome.Abandoned++
 			e.finishVoyageLocked(c, -0.35)
+			return
+		}
+		if c.FoodStock < 5 {
+			e.gatherVoyageProvisionsLocked(c, rx, ry)
 			return
 		}
 		if c.WoodStock < BoatWoodCost && c.Wealth < 18 {
@@ -1045,6 +1067,7 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 		}
 		seaPath := e.world.FindSeaPath(wx, wy, int(math.Round(c.TargetX)), int(math.Round(c.TargetY)))
 		if len(seaPath) < 2 {
+			e.voyageOutcome.NoRoute++
 			e.finishVoyageLocked(c, -0.5)
 			return
 		}
@@ -1059,6 +1082,7 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 		c.X, c.Y = float64(wx), float64(wy)
 		c.OnBoat, c.RiverBoat, c.ReturningHome = true, false, false
 		c.SeaPath, c.SeaPathIdx = seaPath, 1
+		c.Mind.VoyageDestination = 0
 		c.GoalLabel = "Sailing across open sea"
 		c.AddLog(e.year, "Chose to leave the island on a voyage")
 		e.voyagesDeparted++
@@ -1066,6 +1090,7 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 		return
 	}
 
+	c.Energy = min(100, c.Energy+5) // A sea journey includes stops to rest and fish.
 	if c.FoodStock < 5 && (e.tick+uint64(c.ID))%3 == 0 {
 		c.FoodStock += 1.4
 	}
@@ -1101,13 +1126,13 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 	}
 
 	speed := 0.78
-	if e.hasTechLocked("caravels") {
+	if e.knowsPracticeLocked(c.IslandID, "caravels") {
 		speed = 0.96
 	}
-	if e.hasTechLocked("steam_power") {
+	if e.knowsPracticeLocked(c.IslandID, "steam_power") {
 		speed = 1.15
 	}
-	if e.hasTechLocked("vtol_maglev") {
+	if e.knowsPracticeLocked(c.IslandID, "vtol_maglev") {
 		speed = 1.40
 	}
 
@@ -1169,9 +1194,15 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 	}
 
 	curr := e.world.At(nx, ny)
-	if curr != nil && curr.IslandID > 0 && e.world.IsBuildable(nx, ny) {
+	if curr != nil && curr.IslandID > 0 && e.world.IsBuildable(nx, ny) && voyageReachedLand(c, nx, ny) {
+		c.X, c.Y = float64(nx), float64(ny)
 		if curr.IslandID != c.IslandID {
+			if !c.ReturningHome {
+				e.voyageOutcome.Landed++
+				c.Mind.VoyageDestination = curr.IslandID
+			}
 			if !c.ReturningHome && !e.decideSettlementLocked(c, curr) {
+				e.voyageOutcome.Declined++
 				c.AddLog(e.year, "Explored a foreign coast and chose to return home")
 				e.recordDecisionLocked(c, "Voyage", "Returned after exploring", "Settling on the new coast scored lower than returning home")
 				e.returnFromVoyageLocked(c, nx, ny)
@@ -1180,7 +1211,10 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 			// A route may touch another shore on the way home; that is not a settlement.
 			if !c.ReturningHome {
 				originIsland := c.IslandID
+				e.adoptFromContactLocked(originIsland, curr.IslandID, "settlers including "+c.FullName(), c)
 				e.vacateHomeLocked(c)
+				c.WorkFarmID = 0
+				c.HasWorkshopSite = false
 				c.IslandID = curr.IslandID
 				c.OnBoat, c.RiverBoat = false, false
 				c.SeaPath = nil
@@ -1195,12 +1229,19 @@ func (e *Engine) executeSailLocked(c *Citizen, rx, ry int) {
 				e.assignColonizedIslandPolityLocked(curr.IslandID, originIsland)
 				if !e.discoveredIslands[curr.IslandID] {
 					e.discoveredIslands[curr.IslandID] = true
+					if e.settlementFounders == nil {
+						e.settlementFounders = make(map[int]SettlementFounder)
+					}
+					e.settlementFounders[curr.IslandID] = SettlementFounder{c.ID, c.FullName(), originIsland, e.year}
+					c.AddLog(e.year, fmt.Sprintf("Founded the settlement on Island #%d", curr.IslandID))
 					e.addChronicleLocked("colony", fmt.Sprintf("%s founded a settlement on Island #%d.", c.FullName(), curr.IslandID))
 					e.notifyAnomaliesLocked(WorldEvent{Kind: "colony_founded", CitizenID: c.ID, IslandID: curr.IslandID})
 				}
 				return
 			}
 		} else if c.ReturningHome {
+			e.adoptFromContactLocked(c.Mind.VoyageDestination, c.IslandID, "returning explorers", c)
+			c.Mind.VoyageDestination = 0
 			c.OnBoat, c.RiverBoat, c.ReturningHome = false, false, false
 			c.SeaPath = nil
 			e.finishVoyageLocked(c, 0.25)
@@ -2440,6 +2481,8 @@ func (e *Engine) executePatrolLocked(c *Citizen, demand IslandDemand) {
 
 func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 	switch c.BuildProject {
+	case ProjectRenovate:
+		e.finishRenovationLocked(c, rx, ry, techBonus)
 	case ProjectFortification:
 		e.finishFortificationLocked(c, e.fortificationLocked(c.IslandID), rx, ry, techBonus)
 	case ProjectWildlifeProtection:
@@ -2482,6 +2525,13 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 				c.Wealth -= wealthNeeded * 0.5
 			}
 			target.Level++
+			target.RenovatedYear = e.year
+			if target.Kind == "hut" && target.Level == 2 {
+				target.Architecture = "stone"
+			}
+			if target.Kind == "farm" && target.Level == 3 {
+				target.Architecture = "estate"
+			}
 			c.BuildProject = ProjectNone
 			c.ClearGoal()
 			e.dayGDP += 40 * float64(target.Level)
@@ -2498,7 +2548,7 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 		}
 
 	case ProjectUpgradeFarm:
-		maxFarmLvl := e.maxFarmLevelLocked()
+		maxFarmLvl := e.maxFarmLevelLocked(c.IslandID)
 		var target *Building
 		for _, b := range e.buildings {
 			if b.Kind == "farm" && b.IslandID == c.IslandID && b.Level < maxFarmLvl {
@@ -2522,6 +2572,13 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 		if math.Hypot(c.X-float64(target.X), c.Y-float64(target.Y)) < 1.6 {
 			c.WoodStock -= woodNeed
 			target.Level++
+			target.RenovatedYear = e.year
+			if target.Kind == "hut" && target.Level == 2 {
+				target.Architecture = "stone"
+			}
+			if target.Kind == "farm" && target.Level == 3 {
+				target.Architecture = "estate"
+			}
 			c.BuildProject = ProjectNone
 			c.ClearGoal()
 			c.Wealth += 14 * float64(target.Level)
@@ -2551,7 +2608,8 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 		if math.Hypot(c.X-float64(bx), c.Y-float64(by)) < 1.5 {
 			c.WoodStock -= HutWoodCost
 			startLvl := 1
-			if e.hasTechLocked("masonry") {
+			if c.StoneStock >= 8 && e.knowsPracticeLocked(c.IslandID, "masonry") {
+				c.StoneStock -= 8
 				startLvl = 2
 			}
 			hut := e.createBuildingLocked("hut", startLvl, bx, by, c.IslandID)
@@ -2576,7 +2634,7 @@ func (e *Engine) executeBuildLocked(c *Citizen, rx, ry int, techBonus float64) {
 		kind := projectBuildingKind(c.BuildProject)
 		startLvl := 1
 		if kind == "farm" {
-			startLvl = e.maxFarmLevelLocked()
+			startLvl = e.maxFarmLevelLocked(c.IslandID)
 			if startLvl < 1 {
 				startLvl = 1
 			}
@@ -2780,6 +2838,7 @@ func (e *Engine) handleDeathCleanupLocked(id int) {
 		return
 	}
 	e.onCitizenDeathTechDecayLocked(c)
+	e.inheritLivestockPenLocked(c)
 	e.detachVehicleLocked(c)
 	e.totalDeaths++
 	e.dayDeaths++
@@ -2985,12 +3044,26 @@ func (e *Engine) updateHealthAndCheckDeathLocked(c *Citizen, season string, dema
 
 func (e *Engine) createBuildingLocked(kind string, level, x, y, islandID int) *Building {
 	b := &Building{
-		ID:       e.nextBuildingID,
-		Kind:     kind,
-		Level:    level,
-		X:        x,
-		Y:        y,
-		IslandID: islandID,
+		ID:        e.nextBuildingID,
+		Kind:      kind,
+		Level:     level,
+		X:         x,
+		Y:         y,
+		IslandID:  islandID,
+		BuiltYear: e.year,
+	}
+	if kind == "hut" {
+		if level == 2 {
+			b.Architecture = "stone"
+		} else if level == 1 && e.knowsPracticeLocked(islandID, timberFraming) {
+			b.Architecture = "framed"
+		}
+	}
+	if earlyCivicBuilding(kind) && e.knowsPracticeLocked(islandID, timberFraming) {
+		b.Architecture = "framed"
+	}
+	if kind == "farm" && level == 3 {
+		b.Architecture = "estate"
 	}
 	if kind == "farm" {
 		b.LastFarmWork = e.tick
@@ -3000,7 +3073,9 @@ func (e *Engine) createBuildingLocked(kind string, level, x, y, islandID int) *B
 	e.buildingByID[b.ID] = b
 	e.disturbHabitatLocked(e.world.At(x, y), 1)
 	e.buildingByTile[y*e.world.Width+x] = b
-	e.connectBuildingToRoadsLocked(b)
+	if kind != "livestock_pen" {
+		e.connectBuildingToRoadsLocked(b)
+	}
 	e.notifyAnomaliesLocked(WorldEvent{Kind: "building_created", IslandID: islandID, Detail: kind})
 	return b
 }

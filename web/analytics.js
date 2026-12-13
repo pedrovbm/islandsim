@@ -401,12 +401,20 @@
         `<div class="kpi-strip">` +
         `<div class="kpi-box"><div class="kpi-label">Voyages planned</div><div class="kpi-val">${choices.voyagePlans}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Departures / returns</div><div class="kpi-val">${choices.voyageDepartures} / ${choices.voyageReturns}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Landings / chose to return</div><div class="kpi-val">${choices.voyageOutcome?.landed ?? 0} / ${choices.voyageOutcome?.declined ?? 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">No route / abandoned</div><div class="kpi-val">${choices.voyageOutcome?.noRoute ?? 0} / ${choices.voyageOutcome?.abandoned ?? 0}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Settlers moved</div><div class="kpi-val">${choices.settlersMoved}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Deaths in feuds</div><div class="kpi-val">${choices.feudDeaths}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Friendship ties</div><div class="kpi-val">${choices.friendshipTies}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Rivalry ties</div><div class="kpi-val">${choices.rivalryTies}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Learning episodes, living citizens</div><div class="kpi-val">${choices.learningEpisodes}</div></div>` +
         `</div>`;
+      const founders = Object.entries(choices.founders || {});
+      if (founders.length) {
+        html += `<div class="section-label">Settlement founders</div><ul>` + founders.map(([island, founder]) =>
+          `<li>${esc(founder.name)} · Island #${esc(island)} · Year ${founder.year} · from Island #${founder.originIslandId}</li>`
+        ).join("") + "</ul>";
+      }
     }
 
     const livingRels = (data.religions || []).filter((r) => !r.extinctYear);

@@ -34,6 +34,24 @@ export const BUILDING_LABELS = {
   graveyard: "Graveyard",
   workshop: "Workshop",
   fortification: "Fortification",
+  livestock_pen: "Livestock Pen",
+  windmill: "Windmill",
+};
+
+const EARLY_CIVIC_NAMES = {
+  police: "Town Watchhouse", city_hall: "Council Hall", fire_station: "Fire Watch", school: "Schoolhouse",
+};
+
+const EARLY_CIVIC_MODELS = {
+  police: { width: .70, height: .60, roof: 0x705348, detail: "watch" },
+  school: { width: .76, height: .48, roof: 0x99613f, detail: "bell" },
+  city_hall: { width: .93, height: .64, roof: 0x635c48, detail: "banner" },
+  university: { width: .93, height: .66, roof: 0x635047, detail: "bell" },
+  fire_station: { width: .82, height: .42, roof: 0x986344, detail: "fire" },
+  hospital: { width: .84, height: .47, roof: 0x766655, detail: "bench" },
+  guild_hall: { width: .85, height: .62, roof: 0x53665d, detail: "banner" },
+  tavern: { width: .74, height: .48, roof: 0x95503e, detail: "bench" },
+  theater: { width: .85, height: .46, roof: 0x745749, detail: "stage" },
 };
 
 const HOUSE_ROOFS = [0xd9532f, 0xe07a2f, 0x3b82f6, 0xb91c1c, 0x0f766e, 0x7c3aed];
@@ -55,9 +73,12 @@ export function buildingDisplayLabel(b) {
     return ["Fortification", "Timber Fence", "Stone Wall", "City Wall"][b.lvl] || "Fortification";
   }
   if (b.k === "hut") {
-    return ["", "Wooden Hut", "Suburban House", "Brick Apartment", "High-Rise Tower"][b.lvl] || "Residence";
+    if (b.lvl === 1 && b.arch === "framed") return "Timber-frame Cottage";
+    return ["", "Wooden Hut", "Stone House", "Brick Apartment", "High-Rise Tower"][b.lvl] || "Residence";
   }
+  if (b.arch !== "modern" && EARLY_CIVIC_NAMES[b.k]) return EARLY_CIVIC_NAMES[b.k];
   if (b.k === "farm") {
+    if (b.lvl === 3 && b.arch !== "steam") return "Estate Farm";
     return (
       ["", "Tribal Garden Plot", "Plowed Wheat Farm", "Mechanized Estate Farm", "Hydroponic Greenhouse", "Vertical Bio-Farm"][
         b.lvl
@@ -192,7 +213,47 @@ export function createBuildingSystem(THREE, scene, texLib) {
     smokePuffs.push(puff);
   }
 
-  function buildFarm(g, lvl, fallow) {
+  const gabledRoof = new THREE.CylinderGeometry(0.58, 0.58, 1, 3);
+  function buildPeriodHall(g, b, profile) {
+    const {width, height, roof, detail} = profile;
+    const half = width / 2;
+    const depth = detail === "stage" ? .55 : .68;
+    const stone = b.arch === "stone";
+    const framed = b.arch === "framed";
+    const timber = texMat("timberPlank", 0x846148);
+    const wall = stone ? texMat("stoneMasonry", 0xc6b7a5) :
+      framed ? texMat("medievalTimber", 0xffedcf) : texMat("timberPlank", 0xbc9672);
+    addPart(g, unitBox, mat(stone ? 0x8b8071 : 0x7f694f), 0, .045, 0, width+.10, .09, depth+.10);
+    addPart(g, unitBox, wall, 0, height/2+.07, 0, width, height, depth);
+    addPart(g, gabledRoof, texMat(framed || stone ? "roofShingle" : "thatchRoof", roof), 0, height+.19, 0,
+      width+0.09, depth+.13, .31, -Math.PI/2);
+    const front = depth/2+.012;
+    for (const x of [-half+.08, half-.08]) {
+      addPart(g, unitBox, timber, x, height/2+.07, front, .042, height, .035);
+      addPart(g, unitBox, mat(0x46382d), x*.75, height*.60+.08, front+.024, .10, .14, .023);
+      addPart(g, unitBox, timber, x*.75, height*.60+.08, front+.04, .012, .15, .02);
+    }
+    addPart(g, unitBox, timber, 0, .19, front, .16, .25, .035);
+    addPart(g, unitBox, mat(0xaf9469), 0, .057, front+.045, .27, .035, .12);
+    if (detail === "watch" || detail === "fire") {
+      addPart(g, unitBox, timber, half-.12, height+.10, -.19, .23, .30, .25);
+      addPart(g, unitCone, mat(roof), half-.12, height+.32, -.19, .29, .19, .29);
+      for (const x of [-.28, .28])
+        addPart(g, unitCyl, mat(0x79593d), x, .12, front+.12, .13, .19, .13);
+    } else if (detail === "bell") {
+      addPart(g, unitBox, timber, 0, height+.23, 0, .17, .25, .18);
+      addPart(g, unitCyl, mat(0xb49459), 0, height+.25, .095, .07, .08, .07);
+      addPart(g, unitCone, mat(roof), 0, height+.44, 0, .23, .19, .23);
+    } else if (detail === "banner") {
+      addPart(g, unitBox, mat(b.col ? parseHexColor(b.col, 0x7f413b) : 0x7f413b), 0, height*.73, front+.045, .16, .19, .022);
+    } else if (detail === "bench" || detail === "stage") {
+      addPart(g, unitBox, timber, 0, .14, front+.12, .69, .045, .15);
+      for (const x of [-.26, .26]) addPart(g, unitBox, timber, x, .08, front+.12, .038, .14, .12);
+    }
+    return height + .42;
+  }
+
+  function buildFarm(g, lvl, fallow, architecture) {
     if (fallow && lvl < 4) {
       addPart(g, unitBox, mat(0x68794e, 0.95), 0, 0.035, 0, 0.94, 0.07, 0.94);
       for (const [x,z,color] of [[-.31,-.25,0x627a45],[.24,-.31,0x71894d],[.04,.06,0x7a8f49],[-.25,.31,0x567848],[.29,.24,0x82964e]]) {
@@ -229,12 +290,17 @@ export function createBuildingSystem(THREE, scene, texLib) {
     }
 
     if (lvl === 3) {
-      // Lvl 3: Mechanized Estate Farm (Red Barn + Steel Grain Silo + Wheat Rows)
+      const steam = architecture === "steam";
       addPart(g, unitBox, texMat("farmWheat", 0xffffff, 0.88), 0, 0.04, 0, 0.98, 0.08, 0.98);
       addPart(g, unitBox, mat(0xb91c1c, 0.82), -0.22, 0.26, -0.22, 0.44, 0.38, 0.38);
       addPart(g, unitCone, mat(0x334155, 0.78), -0.22, 0.56, -0.22, 0.54, 0.24, 0.46, 0, Math.PI / 4, 0);
-      addPart(g, unitCyl, mat(0xcbd5e1, 0.42, 0.45), 0.24, 0.42, -0.24, 0.26, 0.72, 0.26);
-      addPart(g, unitSphere, mat(0x94a3b8, 0.4, 0.5), 0.24, 0.78, -0.24, 0.26, 0.18, 0.26);
+      if (steam) {
+        addPart(g, unitCyl, mat(0xcbd5e1, 0.42, 0.45), 0.24, 0.42, -0.24, 0.26, 0.72, 0.26);
+        addPart(g, unitSphere, mat(0x94a3b8, 0.4, 0.5), 0.24, 0.78, -0.24, 0.26, 0.18, 0.26);
+      } else {
+        addPart(g, unitBox, texMat("timberPlank", 0xc19764), 0.26, 0.19, -0.22, .29, .25, .37);
+        addPart(g, unitCone, texMat("thatchRoof", 0xc0a073), .26, .40, -.22, .40, .22, .43, 0, Math.PI/4);
+      }
       for (const oz of [0.14, 0.34]) {
         addPart(g, unitBox, mat(0xd97706, 0.86), 0.02, 0.12, oz, 0.78, 0.11, 0.13);
       }
@@ -340,7 +406,11 @@ export function createBuildingSystem(THREE, scene, texLib) {
     shadowDisc.position.y = 0.015;
     g.add(shadowDisc);
 
-    switch (b.k) {
+    const periodModel = EARLY_CIVIC_MODELS[b.k];
+    if (periodModel && b.arch !== "modern") {
+      fireY = buildPeriodHall(g, b, periodModel);
+    } else switch (b.k) {
+      case "livestock_pen":
       case "fortification": {
         const level = b.lvl || 1;
         const wood = mat(0x795137, 0.94);
@@ -389,6 +459,12 @@ export function createBuildingSystem(THREE, scene, texLib) {
             }
           }
         }
+        if (b.k === "livestock_pen") {
+          addPart(g, unitBox, wood, .48, .16, .44, .52, .12, .19);
+          addPart(g, unitBox, mat(0xb49964), .48, .226, .44, .45, .022, .13);
+          addPart(g, unitBox, mat(0xc3a160), -.37, .12, .21, .25, .20, .17);
+          break;
+        }
         for (const x of [-0.24, 0.24]) {
           addPart(g, unitBox, wall, x, height * 0.58, 0, 0.23, height * 1.46, 0.31);
           addPart(g, unitBox, cap, x, height * 1.40, 0, 0.28, 0.10, 0.36);
@@ -426,8 +502,30 @@ export function createBuildingSystem(THREE, scene, texLib) {
         }
         break;
       }
+      case "windmill": {
+        addPart(g, unitCyl, texMat("stoneMasonry", 0xd0b69b), 0, .41, 0, .61, .82, .61);
+        addPart(g, unitCone, texMat("roofShingle", 0x7b5041), 0, .93, 0, .73, .35, .73);
+        addPart(g, unitBox, mat(0x62412c), 0, .15, .30, .15, .25, .045);
+        const sails = new THREE.Group();
+        sails.position.set(0, .72, .38);
+        sails.userData.spinAxis = "z";
+        sails.userData.windPowered = true;
+        g.add(sails);
+        for (let i = 0; i < 4; i++) {
+          const blade = new THREE.Group();
+          blade.rotation.z = i * Math.PI / 2 + Math.PI / 4;
+          sails.add(blade);
+          addPart(blade, unitBox, mat(0x7f563a), 0, .31, 0, .032, .70, .037);
+          addPart(blade, unitBox, mat(0xe7d1a6), .057, .44, 0, .12, .41, .028);
+          for (const rib of [.29, .45, .60])
+            addPart(blade, unitBox, mat(0xa07146), .057, rib, .019, .13, .022, .02);
+        }
+        spinners.push(sails);
+        fireY = 1.1;
+        break;
+      }
       case "farm": {
-        fireY = buildFarm(g, b.lvl || 1, b.fallow);
+        fireY = buildFarm(g, b.lvl || 1, b.fallow, b.arch);
         if (b.cropFence > 0 && b.lvl < 4) {
           const wood = mat(0x91704a, 0.94);
           for (const edge of [-0.48, 0.48]) {
@@ -850,7 +948,7 @@ export function createBuildingSystem(THREE, scene, texLib) {
           addPart(g, unitBox, mat(0xfef3c7), ox, 0.47, 0, 0.18, 0.07, 0.79);
         }
         addPart(g, unitCyl, mat(0x475569), 0, 0.34, -0.34, 0.035, 0.56, 0.035);
-        addPart(g, unitSphere, lampGlowMat, 0, 0.64, -0.34, 0.10, 0.10, 0.10);
+        addPart(g, unitSphere, b.arch === "modern" ? lampGlowMat : mat(0xc58747), 0, 0.64, -0.34, 0.10, 0.10, 0.10);
         fireY = 0.85;
         break;
       }
@@ -858,7 +956,9 @@ export function createBuildingSystem(THREE, scene, texLib) {
       default: {
         // Residential Homes (Lvl 1 Hut -> Lvl 2 Suburban House -> Lvl 3 Brick Apt -> Lvl 4 Glass High-Rise)
         const lvl = b.lvl || 1;
-        if (lvl === 1) {
+        if (lvl === 1 && b.arch === "framed") {
+          fireY = buildPeriodHall(g, b, { width: .74, height: .46, roof: 0xa8906e, detail: "bench" });
+        } else if (lvl === 1) {
           addPart(g, unitBox, mat(0x785233, 0.92), 0, 0.04, 0.04, 0.74, 0.08, 0.74);
           addPart(g, unitBox, texMat("timberPlank", 0xffffff, 0.88), 0, 0.28, 0, 0.66, 0.44, 0.62);
           addPart(g, unitCone, texMat("thatchRoof", 0xffffff, 0.9), 0, 0.69, 0, 0.82, 0.40, 0.78, 0, Math.PI / 4, 0);
@@ -869,7 +969,7 @@ export function createBuildingSystem(THREE, scene, texLib) {
           const roofHex = HOUSE_ROOFS[variant];
           const wallHex = SUBURB_WALLS[variant];
           addPart(g, unitBox, mat(0x94a3b8, 0.9), 0, 0.05, 0, 0.84, 0.10, 0.78);
-          addPart(g, unitBox, texMat("suburbWall", wallHex, 0.78), 0, 0.38, 0, 0.78, 0.58, 0.72);
+          addPart(g, unitBox, texMat("stoneMasonry", wallHex, 0.84), 0, 0.38, 0, 0.78, 0.58, 0.72);
           addPart(g, unitCone, texMat("roofShingle", roofHex, 0.76), 0, 0.88, 0, 0.94, 0.44, 0.88, 0, Math.PI / 4, 0);
           addPart(g, unitBox, mat(0x9a3412), 0.24, 0.88, -0.16, 0.12, 0.36, 0.12);
           addPart(g, unitBox, mat(0x78350f), 0, 0.22, 0.365, 0.14, 0.28, 0.02);
@@ -966,7 +1066,7 @@ export function createBuildingSystem(THREE, scene, texLib) {
           }
         }
         const perimeter = visiblePerimeter.map(s => [s.x, s.y, s.across, s.gate, s.bridge].join(",")).join(";");
-        const key = `${b.k}_${b.lvl}_${b.col || ""}_${Boolean(b.cropFence)}_${Boolean(b.fallow)}_${perimeter || ""}`;
+        const key = `${b.k}_${b.lvl}_${b.arch || ""}_${b.col || ""}_${Boolean(b.cropFence)}_${Boolean(b.fallow)}_${perimeter || ""}`;
         let entry = meshes.get(b.id);
 
         if (!entry || entry.key !== key) {
@@ -982,7 +1082,7 @@ export function createBuildingSystem(THREE, scene, texLib) {
         if (vis) {
           const gy = Math.max(waterY + 0.02, terrain.heightAt(b.x, b.y));
           entry.group.position.set(terrain.tileToWorldX(b.x), gy, terrain.tileToWorldZ(b.y));
-          if (b.k !== "fortification") orientBuildingToRoad(b, entry.group, world, roadsByTile);
+          if (b.k !== "fortification" && b.k !== "livestock_pen") orientBuildingToRoad(b, entry.group, world, roadsByTile);
           entry.fireGroup.visible = Boolean(b.fire);
         }
       }
@@ -1040,9 +1140,10 @@ export function createBuildingSystem(THREE, scene, texLib) {
           entry.campfireFlame.rotation.y = now * 0.003;
         }
 
-        if (entry.spinners.length && !blackout && !paused) {
+        if (entry.spinners.length && !paused) {
           for (let k = 0; k < entry.spinners.length; k++) {
             const sp = entry.spinners[k];
+            if (blackout && !sp.userData.windPowered) continue;
             if (sp.userData.spinAxis === "z") sp.rotation.z = now * 0.0022;
             else sp.rotation.y = now * 0.0014;
           }

@@ -90,7 +90,7 @@ func (e *Engine) executeWildlifeActionLocked(c *Citizen) {
 			if a.Brain.Health == 0 {
 				e.recordWildlifeEventLocked(a, wildlifeHunting)
 				switch a.Species {
-				case "deer", "boar", "goat", "bear":
+				case "deer", "boar", "goat", "aurochs", "cattle", "bear":
 					c.MeatStock += 8
 				default:
 					c.MeatStock += 2

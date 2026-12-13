@@ -33,6 +33,7 @@ func (e *Engine) assignWildlifeOwnerLocked(a *Animal, owner int) {
 		e.ownedWildlife[previous] = slices.DeleteFunc(e.ownedWildlife[previous], func(other *Animal) bool { return other == a })
 	}
 	a.OwnerID = owner
+	a.PenID = 0
 	if owner > 0 {
 		e.ownedWildlife[owner] = append(e.ownedWildlife[owner], a)
 	}
@@ -54,16 +55,20 @@ func (e *Engine) husbandryScoreLocked(c *Citizen) float64 {
 			ready++
 		}
 	}
+	livestock := e.livestockScoreLocked(c)
 	if ready+hungry == 0 {
-		return 0
+		return livestock
 	}
-	return 19 + c.Traits.WorkEthic*27 + c.Genome.FamilyDrive*29 + float64(min(5, ready+hungry))*7
+	return max(livestock, 19+c.Traits.WorkEthic*27+c.Genome.FamilyDrive*29+float64(min(5, ready+hungry))*7)
 }
 
 func (e *Engine) executeHusbandryLocked(c *Citizen) {
 	home := e.buildingByID[c.HomeID]
 	if home == nil || home.IslandID != c.IslandID || home.OnFire {
 		c.ClearGoal()
+		return
+	}
+	if e.livestockScoreLocked(c) > 0 && e.tendLivestockLocked(c, home) {
 		return
 	}
 	c.GoalLabel = "Tending the household flock"
@@ -108,7 +113,7 @@ func healthyBreedingAnimal(a *Animal, owner *Citizen) bool {
 	return a.OwnerID == owner.ID && a.IslandID == owner.IslandID && !a.Traveling &&
 		a.DomesticGeneration > 0 && a.AgeDays >= kindForAnimal(a.Species).maturity &&
 		a.Brain.Health > 65 && a.Brain.Satiety > 40 && a.Pregnancy == nil &&
-		(isFowl(a) || a.Species == "goat" || wildlifeLineage(a.Species) == "wildcat" || wildlifeLineage(a.Species) == "wolf")
+		(isFowl(a) || isLivestock(a) || wildlifeLineage(a.Species) == "wildcat" || wildlifeLineage(a.Species) == "wolf")
 }
 
 func (e *Engine) breedingPairLocked(owner *Citizen, surplus bool) [2]*Animal {
@@ -197,6 +202,7 @@ func (e *Engine) loadVoyageAnimalsLocked(c *Citizen, x, y int) {
 		return
 	}
 	for _, a := range pair {
+		a.PenID = 0
 		a.X, a.Y, a.Traveling = x, y, true
 		a.Brain.Behavior = "Traveling with a breeding pair"
 	}

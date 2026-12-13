@@ -256,7 +256,7 @@ func (e *Engine) seekHumanPreyLocked(a *Animal, sites wildlifeSettlements) bool 
 }
 
 func (e *Engine) seekCropsLocked(a *Animal, sites wildlifeSettlements) bool {
-	if a.OwnerID != 0 || a.Brain.Satiety >= 57 || !sites.farmIslands[a.IslandID] || (a.Species != "boar" && a.Species != "deer" && a.Species != "goat" && a.Species != "rabbit") {
+	if a.OwnerID != 0 || a.Brain.Satiety >= 57 || !sites.farmIslands[a.IslandID] || (a.Species != "boar" && a.Species != "deer" && a.Species != "goat" && a.Species != "aurochs" && a.Species != "rabbit") {
 		return false
 	}
 	var plot *Building

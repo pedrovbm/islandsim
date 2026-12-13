@@ -13,6 +13,9 @@ func (e *Engine) recordResearchEvidenceLocked(c *Citizen, domain string, amount 
 		e.researchEvidence[c.IslandID] = evidence
 	}
 	evidence[domain] = math.Min(10, evidence[domain]+amount)
+	if domain == "build" && evidence[domain] >= 1.1 && e.knowsPracticeLocked(c.IslandID, "stone_tools") {
+		e.learnPracticeLocked(c.IslandID, timberFraming, "Timber Framing", "construction work by "+c.FullName())
+	}
 }
 
 func (e *Engine) researchContextLocked(c *Citizen, def TechDef) float64 {
@@ -31,13 +34,13 @@ func (e *Engine) researchContextLocked(c *Citizen, def TechDef) float64 {
 }
 
 func (e *Engine) selectResearchTopicLocked(c *Citizen) (TechDef, bool) {
-	if e.tick < c.ResearchReviewDay && e.canResearchTechLocked(c.ResearchTopic) {
+	if e.tick < c.ResearchReviewDay && e.canStudyTechLocked(c.IslandID, techByID[c.ResearchTopic]) {
 		return techByID[c.ResearchTopic], true
 	}
 	var choice TechDef
 	best := math.Inf(-1)
 	for _, def := range techCatalog {
-		if !e.canResearchTechLocked(def.ID) {
+		if !e.canStudyTechLocked(c.IslandID, def) {
 			continue
 		}
 		relevance := e.researchContextLocked(c, def)
@@ -70,6 +73,7 @@ func (e *Engine) selectResearchTopicLocked(c *Citizen) (TechDef, bool) {
 }
 
 func (e *Engine) executeStudyLocked(c *Citizen, powerMult float64) {
+	e.rediscoverLocalPracticeLocked(c)
 	tech, ok := e.selectResearchTopicLocked(c)
 	if !ok {
 		c.GoalLabel = "Reading and reflecting"

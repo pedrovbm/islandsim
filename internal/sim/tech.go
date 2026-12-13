@@ -3,6 +3,7 @@ package sim
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 )
 
@@ -48,25 +49,31 @@ type TechDef struct {
 type TechRecord struct {
 	Year       int    `json:"year"`
 	Discoverer string `json:"discoverer"`
+	IslandID   int    `json:"islandId,omitempty"`
 }
 
 // TechStatus is serialized to /api/analytics for the Tech Tree & Era Timeline UI.
 type TechStatus struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Era         int      `json:"era"`
-	EraName     string   `json:"eraName"`
-	Category    string   `json:"cat"`
-	Cost        float64  `json:"cost"`
-	Progress    float64  `json:"progress"`
-	Pct         int      `json:"pct"`
-	Unlocked    bool     `json:"unlocked"`
-	Available   bool     `json:"available"`
-	Researching bool     `json:"researching"`
-	Year        int      `json:"year,omitempty"`
-	Discoverer  string   `json:"discoverer,omitempty"`
-	Prereqs     []string `json:"prereqs,omitempty"`
-	Unlocks     string   `json:"unlocks"`
+	RequiredEra  string   `json:"requiredEra,omitempty"`
+	EraBlockedOn []int    `json:"eraBlockedOn,omitempty"`
+	OriginIsland int      `json:"originIsland,omitempty"`
+	KnownOn      []int    `json:"knownOn,omitempty"`
+	ReadyOn      []int    `json:"readyOn,omitempty"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Era          int      `json:"era"`
+	EraName      string   `json:"eraName"`
+	Category     string   `json:"cat"`
+	Cost         float64  `json:"cost"`
+	Progress     float64  `json:"progress"`
+	Pct          int      `json:"pct"`
+	Unlocked     bool     `json:"unlocked"`
+	Available    bool     `json:"available"`
+	Researching  bool     `json:"researching"`
+	Year         int      `json:"year,omitempty"`
+	Discoverer   string   `json:"discoverer,omitempty"`
+	Prereqs      []string `json:"prereqs,omitempty"`
+	Unlocks      string   `json:"unlocks"`
 }
 
 var techCatalog = []TechDef{
@@ -106,7 +113,7 @@ var techCatalog = []TechDef{
 	{
 		ID: "masonry", Name: "Stone Masonry", Era: EraAgrarian, Category: "civic",
 		Cost: 36, Prereqs: []string{"stone_tools"}, Domains: []string{"build", "wood_stone"},
-		Unlocks: "Stone houses (Lvl 2) & paved roads",
+		Unlocks: "Stone houses (Lvl 2), civic masonry & stone walls",
 	},
 	{
 		ID: "currency", Name: "Trade & Currency", Era: EraAgrarian, Category: "civic",
@@ -143,7 +150,7 @@ var techCatalog = []TechDef{
 	{
 		ID: "civic_law", Name: "Civic Law & Guilds", Era: EraMedieval, Category: "civic",
 		Cost: 75, Prereqs: []string{"writing", "currency"}, Domains: []string{"trade", "social", "study"},
-		Unlocks: "City Hall / Keep, Police Stations, Guilds & Parks",
+		Unlocks: "Council halls, town watchhouses, guilds & parks",
 	},
 	{
 		ID: "caravels", Name: "Oceanic Caravels", Era: EraMedieval, Category: "maritime",
@@ -165,7 +172,7 @@ var techCatalog = []TechDef{
 	{
 		ID: "sanitation_fire", Name: "Urban Services", Era: EraIndustrial, Category: "civic",
 		Cost: 110, Prereqs: []string{"civic_law", "engineering"}, Domains: []string{"build", "heal"},
-		Unlocks: "Fire Departments & Brick Apartments (Lvl 3)",
+		Unlocks: "Fire watches & Brick Apartments (Lvl 3)",
 	},
 	{
 		ID: "medicine", Name: "Modern Medicine", Era: EraIndustrial, Category: "survival",
@@ -264,6 +271,7 @@ func init() {
 
 func (e *Engine) initTechStateLocked() {
 	e.techUnlocked = make(map[string]TechRecord)
+	e.islandPractices = make(map[int]map[string]bool)
 	e.techProgress = make(map[string]float64)
 	e.researchEvidence = make(map[int]map[string]float64)
 	e.lastStudyTick = make(map[string]uint64)
@@ -320,13 +328,13 @@ func (e *Engine) canResearchTechLocked(id string) bool {
 }
 
 // maxHomeLevelLocked ties residential density upgrades strictly to architectural discoveries.
-func (e *Engine) maxHomeLevelLocked() int {
+func (e *Engine) maxHomeLevelLocked(island int) int {
 	switch {
-	case e.hasTechLocked("steel_framing"):
+	case e.knowsPracticeLocked(island, "steel_framing") && e.knowsPracticeLocked(island, "masonry"):
 		return 4
-	case e.hasTechLocked("sanitation_fire"):
+	case e.knowsPracticeLocked(island, "sanitation_fire") && e.knowsPracticeLocked(island, "masonry"):
 		return 3
-	case e.hasTechLocked("masonry"):
+	case e.knowsPracticeLocked(island, "masonry"):
 		return 2
 	default:
 		return 1
@@ -347,8 +355,10 @@ func (e *Engine) unlockTechLocked(def TechDef, discoverer *Citizen) {
 		return
 	}
 	name := "Collective Effort"
+	island := 0
 	if discoverer != nil {
 		name = discoverer.FullName()
+		island = discoverer.IslandID
 		discoverer.AddLog(e.year, fmt.Sprintf("Discovered %s!", def.Name))
 		discoverer.Happiness = clamp(discoverer.Happiness+16, 0, 100)
 		discoverer.Wealth += 15 + float64(def.Era)*10
@@ -357,6 +367,7 @@ func (e *Engine) unlockTechLocked(def TechDef, discoverer *Citizen) {
 	e.techUnlocked[def.ID] = TechRecord{
 		Year:       e.year,
 		Discoverer: name,
+		IslandID:   island,
 	}
 	delete(e.techProgress, def.ID)
 	delete(e.lastStudyTick, def.ID)
@@ -486,8 +497,27 @@ func (e *Engine) syncKnowledgeMetricLocked() {
 	e.knowledge = total
 }
 
+var technologiesByEra = func() [EraFuture + 1][]string {
+	var eras [EraFuture + 1][]string
+	for _, def := range techCatalog {
+		eras[def.Era] = append(eras[def.Era], def.ID)
+	}
+	return eras
+}()
+
 func (e *Engine) techStatusesLocked() []TechStatus {
 	out := make([]TechStatus, len(techCatalog))
+	islandSet := make(map[int]bool)
+	for _, c := range e.citizens {
+		if c.Health > 0 && c.IslandID > 0 {
+			islandSet[c.IslandID] = true
+		}
+	}
+	islands := make([]int, 0, len(islandSet))
+	for island := range islandSet {
+		islands = append(islands, island)
+	}
+	sort.Ints(islands)
 	for i, def := range techCatalog {
 		rec, unlocked := e.techUnlocked[def.ID]
 		prog := e.techProgress[def.ID]
@@ -495,7 +525,24 @@ func (e *Engine) techStatusesLocked() []TechStatus {
 			prog = def.Cost
 		}
 		pct := int(math.Round(clamp((prog/def.Cost)*100.0, 0, 100)))
+		var known, ready, eraBlocked []int
+		requiredEra := ""
+		if def.Era > EraTribal {
+			requiredEra = eraName(def.Era - 1)
+		}
+		for _, island := range islands {
+			if e.knowsPracticeLocked(island, def.ID) {
+				known = append(known, island)
+			} else if !unlocked && e.knowsPrerequisitesLocked(island, def) {
+				if e.knowsPreviousEraLocked(island, def.Era) {
+					ready = append(ready, island)
+				} else {
+					eraBlocked = append(eraBlocked, island)
+				}
+			}
+		}
 		out[i] = TechStatus{
+			OriginIsland: rec.IslandID, KnownOn: known, ReadyOn: ready, RequiredEra: requiredEra, EraBlockedOn: eraBlocked,
 			ID:          def.ID,
 			Name:        def.Name,
 			Era:         def.Era,
@@ -505,7 +552,7 @@ func (e *Engine) techStatusesLocked() []TechStatus {
 			Progress:    math.Round(prog*10) / 10,
 			Pct:         pct,
 			Unlocked:    unlocked,
-			Available:   e.canResearchTechLocked(def.ID),
+			Available:   len(ready) != 0,
 			Researching: !unlocked && e.dailyResearchEffort[def.ID] > 0,
 			Year:        rec.Year,
 			Discoverer:  rec.Discoverer,

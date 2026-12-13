@@ -2,6 +2,8 @@ import { WATER_LEVEL } from "/js/terrain.js";
 
 const animals = {
   deer: { color: 0x9d6741, size: 1, horn: 0xb7a387, hornHeight: 0.13, maturity: 440 },
+  aurochs: { color: 0x54443a, accent: 0x302621, size: 1.39, horn: 0xe0c397, hornHeight: 0.13, maturity: 600 },
+  cattle: { color: 0xb6845e, accent: 0x644630, size: 1.24, horn: 0xe9d1a4, hornHeight: 0.08, maturity: 500 },
   goat: { color: 0xdfd6c6, size: 0.77, horn: 0x50473e, hornHeight: 0.07, maturity: 330 },
   boar: { color: 0x614c44, size: 0.88, maturity: 400 },
   rabbit: { color: 0xab8060, size: 0.45, maturity: 125 },

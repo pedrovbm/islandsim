@@ -20,6 +20,8 @@ type Relationship struct {
 // CitizenMind contains private model weights and experience. Each citizen starts with
 // a new model. Relatives can inherit traits or learn skills without inheriting weights.
 type CitizenMind struct {
+	PenUntil              uint64                           `json:"penUntil,omitempty"`
+	VoyageDestination     int                              `json:"voyageDestination,omitempty"`
 	Random                uint64                           `json:"random"`
 	Input                 [mindHidden][mindInputs]float32  `json:"input"`
 	Output                [mindChoices][mindHidden]float32 `json:"output"`

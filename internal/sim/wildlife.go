@@ -11,6 +11,7 @@ const (
 	dogGenerations     = 4
 	catGenerations     = 4
 	chickenGenerations = 3
+	cattleGenerations  = 4
 )
 
 type Animal struct {
@@ -30,6 +31,9 @@ type Animal struct {
 	Brain              AnimalBrain      `json:"brain"`
 	Pregnancy          *AnimalPregnancy `json:"pregnancy,omitempty"`
 	NextMateDay        uint64           `json:"nextMateDay,omitempty"`
+	PenID              int              `json:"penId,omitempty"`
+	MilkUntil          uint64           `json:"milkUntil,omitempty"`
+	NextMilkDay        uint64           `json:"nextMilkDay,omitempty"`
 	NextEggDay         uint64           `json:"nextEggDay,omitempty"`
 }
 
@@ -72,6 +76,8 @@ type animalKind struct {
 var animalKinds = [...]animalKind{
 	{"deer", "mammal", "herbivore", world.BiomeForest, false, 16, 440, 4400, 170, 510},
 	{"goat", "mammal", "herbivore", world.BiomeHills, true, 16, 330, 4400, 135, 420},
+	{"aurochs", "mammal", "herbivore", world.BiomePlains, true, 115, 600, 5700, 192, 540},
+	{"cattle", "mammal", "herbivore", world.BiomePlains, true, 0, 500, 5700, 187, 490},
 	{"boar", "mammal", "omnivore", world.BiomePlains, false, 16, 400, 3750, 110, 410},
 	{"rabbit", "mammal", "herbivore", world.BiomePlains, false, 28, 125, 2400, 32, 105},
 	{"wolf", "mammal", "carnivore", world.BiomeForest, true, 60, 580, 5700, 92, 780},
@@ -214,7 +220,7 @@ func (e *Engine) initWildlifeLocked() {
 					a.Sex = sex
 					a.AgeDays = kind.maturity + rng.Intn(DaysPerYear)
 					e.animals = append(e.animals, a)
-					if kind.key == "deer" || kind.key == "goat" || kind.key == "boar" {
+					if kind.key == "deer" || kind.key == "goat" || kind.key == "aurochs" || kind.key == "boar" {
 						grazers[island] = append(grazers[island], a)
 					}
 				}

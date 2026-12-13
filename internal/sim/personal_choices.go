@@ -5,8 +5,8 @@ import (
 	"math"
 )
 
-func (e *Engine) canVoyageLocked() bool {
-	return e.hasTechLocked("dugout_canoes") || e.hasTechLocked("sailing")
+func (e *Engine) canVoyageLocked(island int) bool {
+	return e.knowsPracticeLocked(island, "dugout_canoes") || e.knowsPracticeLocked(island, "sailing")
 }
 
 func (e *Engine) evaluatePersonalChoicesLocked(c *Citizen, demand IslandDemand, scores *ActionScores) {
@@ -19,10 +19,12 @@ func (e *Engine) evaluatePersonalChoicesLocked(c *Citizen, demand IslandDemand, 
 		scores[ActTame] = 40 + c.Traits.Curiosity*32 + c.Genome.FamilyDrive*21 + a.Brain.Bond*18
 	}
 	voyage, invited := e.migrationPullLocked(c)
-	if e.canVoyageLocked() && e.tick >= m.VoyageUntil && c.Health >= 58 && c.FoodStock >= 4 {
+	if e.canVoyageLocked(c.IslandID) && e.tick >= m.VoyageUntil && c.Health >= 58 && (c.FoodStock >= 4 || c.Food >= 68) {
 		if c.Profession == ProfExplorer {
-			voyage += 14
+			voyage += 22
 		}
+		voyage += math.Min(12, c.FoodStock/2) + c.Traits.Ambition*6
+		voyage += 52 * c.Traits.Curiosity * c.Traits.RiskTolerance * c.Genome.MobilityDrive
 		scores[ActSail] = math.Max(0, voyage)
 	}
 	if e.hasTechLocked("stone_tools") && !invited {
