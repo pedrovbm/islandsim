@@ -484,8 +484,13 @@ func (e *Engine) stepDayLocked() {
 	}
 
 	for _, b := range e.buildings {
-		if b.Kind == "farm" && !b.OnFire {
+		if b.OnFire {
+			continue
+		}
+		if b.Kind == "farm" {
 			availableFood[b.IslandID] += b.FoodReserve
+		} else if b.Household != nil && len(b.Occupants) > 0 {
+			availableFood[b.IslandID] += b.Household.Food
 		}
 	}
 	gini := e.computeGiniLocked()
@@ -728,6 +733,7 @@ func (e *Engine) stepDayLocked() {
 			PoliceCount:        st.police,
 			WorkingAdults:      st.adults,
 			FarmerCount:        st.farmers,
+			ForagerCount:       st.foragers,
 		}
 
 		recheckInterval := uint64(90)
@@ -1613,6 +1619,7 @@ func (e *Engine) stepFrame() {
 type islandStaff struct {
 	builders     int
 	farmers      int
+	foragers     int
 	doctors      int
 	firefighters int
 	teachers     int
@@ -1812,6 +1819,8 @@ func adjustStaffCount(st *islandStaff, p Profession, delta int) {
 		st.police += delta
 	case ProfFarmer:
 		st.farmers += delta
+	case ProfForager:
+		st.foragers += delta
 	}
 }
 

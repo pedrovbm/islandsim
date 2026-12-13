@@ -82,6 +82,27 @@ func TestDeathsOnlyEraseRecentOralWorkOfTheResearcher(t *testing.T) {
 	}
 }
 
+func TestResearchCareersCanCompeteWhenFoodWorkIsStaffed(t *testing.T) {
+	resident := Citizen{
+		AgeDays: 25 * DaysPerYear,
+		Traits: Traits{Curiosity: 0.99, RiskTolerance: 0.05, Ambition: 0.35, WorkEthic: 0.6, Faith: 0.2},
+	}
+	unfilled := SocietyContext{WorkingAdults: 20, FoodPerCapita: 0}
+	choose := func(context SocietyContext) Profession {
+		c := resident
+		c.ChooseProfession(rand.New(rand.NewSource(12)), context)
+		return c.Profession
+	}
+	if choose(unfilled) != ProfForager {
+		t.Fatal("few food workers should make foraging attractive during a shortage")
+	}
+	staffed := unfilled
+	staffed.ForagerCount = 20
+	if choose(staffed) != ProfScholar {
+		t.Fatal("an interested adult should be able to choose scholarship when others are gathering food")
+	}
+}
+
 func TestStudyIsAnOptionalActivity(t *testing.T) {
 	c := Citizen{
 		AgeDays: 24 * DaysPerYear, Profession: ProfIdle, Education: 30,

@@ -453,6 +453,7 @@ type SocietyContext struct {
 	PoliceCount      int
 	WorkingAdults    int
 	FarmerCount      int
+	ForagerCount     int
 }
 
 func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
@@ -627,8 +628,12 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 		explorerPull += (c.Genome.MobilityDrive - 0.5) * 24.0
 	}
 
+	// Existing food workers reduce the marginal demand for another forager.
+	foodWorkerShare := float64(ctx.ForagerCount+ctx.FarmerCount) / float64(max(1, ctx.WorkingAdults))
+	forageScarcity := scarcityBoost * (1 - 0.75*clamp((foodWorkerShare-0.45)/0.55, 0, 1))
+
 	scores := map[Profession]float64{
-		ProfForager:     24 + (1-c.Traits.Ambition)*14 + c.Traits.RiskTolerance*12 + scarcityBoost,
+		ProfForager:     24 + (1-c.Traits.Ambition)*14 + c.Traits.RiskTolerance*12 + forageScarcity,
 		ProfFarmer:      farmerPull,
 		ProfBuilder:     builderPull,
 		ProfTrader:      traderPull,
