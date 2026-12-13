@@ -3,6 +3,7 @@ package sim
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 )
 
@@ -48,25 +49,31 @@ type TechDef struct {
 type TechRecord struct {
 	Year       int    `json:"year"`
 	Discoverer string `json:"discoverer"`
+	IslandID   int    `json:"islandId,omitempty"`
 }
 
 // TechStatus is serialized to /api/analytics for the Tech Tree & Era Timeline UI.
 type TechStatus struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Era         int      `json:"era"`
-	EraName     string   `json:"eraName"`
-	Category    string   `json:"cat"`
-	Cost        float64  `json:"cost"`
-	Progress    float64  `json:"progress"`
-	Pct         int      `json:"pct"`
-	Unlocked    bool     `json:"unlocked"`
-	Available   bool     `json:"available"`
-	Researching bool     `json:"researching"`
-	Year        int      `json:"year,omitempty"`
-	Discoverer  string   `json:"discoverer,omitempty"`
-	Prereqs     []string `json:"prereqs,omitempty"`
-	Unlocks     string   `json:"unlocks"`
+	RequiredEra  string   `json:"requiredEra,omitempty"`
+	EraBlockedOn []int    `json:"eraBlockedOn,omitempty"`
+	OriginIsland int      `json:"originIsland,omitempty"`
+	KnownOn      []int    `json:"knownOn,omitempty"`
+	ReadyOn      []int    `json:"readyOn,omitempty"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Era          int      `json:"era"`
+	EraName      string   `json:"eraName"`
+	Category     string   `json:"cat"`
+	Cost         float64  `json:"cost"`
+	Progress     float64  `json:"progress"`
+	Pct          int      `json:"pct"`
+	Unlocked     bool     `json:"unlocked"`
+	Available    bool     `json:"available"`
+	Researching  bool     `json:"researching"`
+	Year         int      `json:"year,omitempty"`
+	Discoverer   string   `json:"discoverer,omitempty"`
+	Prereqs      []string `json:"prereqs,omitempty"`
+	Unlocks      string   `json:"unlocks"`
 }
 
 var techCatalog = []TechDef{
@@ -106,7 +113,7 @@ var techCatalog = []TechDef{
 	{
 		ID: "masonry", Name: "Stone Masonry", Era: EraAgrarian, Category: "civic",
 		Cost: 36, Prereqs: []string{"stone_tools"}, Domains: []string{"build", "wood_stone"},
-		Unlocks: "Stone houses (Lvl 2) & paved roads",
+		Unlocks: "Stone houses (Lvl 2), civic masonry & stone walls",
 	},
 	{
 		ID: "currency", Name: "Trade & Currency", Era: EraAgrarian, Category: "civic",
@@ -143,7 +150,7 @@ var techCatalog = []TechDef{
 	{
 		ID: "civic_law", Name: "Civic Law & Guilds", Era: EraMedieval, Category: "civic",
 		Cost: 75, Prereqs: []string{"writing", "currency"}, Domains: []string{"trade", "social", "study"},
-		Unlocks: "City Hall / Keep, Police Stations, Guilds & Parks",
+		Unlocks: "Council halls, town watchhouses, guilds & parks",
 	},
 	{
 		ID: "caravels", Name: "Oceanic Caravels", Era: EraMedieval, Category: "maritime",
@@ -165,7 +172,7 @@ var techCatalog = []TechDef{
 	{
 		ID: "sanitation_fire", Name: "Urban Services", Era: EraIndustrial, Category: "civic",
 		Cost: 110, Prereqs: []string{"civic_law", "engineering"}, Domains: []string{"build", "heal"},
-		Unlocks: "Fire Departments & Brick Apartments (Lvl 3)",
+		Unlocks: "Fire watches & Brick Apartments (Lvl 3)",
 	},
 	{
 		ID: "medicine", Name: "Modern Medicine", Era: EraIndustrial, Category: "survival",
@@ -264,11 +271,11 @@ func init() {
 
 func (e *Engine) initTechStateLocked() {
 	e.techUnlocked = make(map[string]TechRecord)
+	e.islandPractices = make(map[int]map[string]bool)
 	e.techProgress = make(map[string]float64)
 	e.researchEvidence = make(map[int]map[string]float64)
 	e.lastStudyTick = make(map[string]uint64)
 	e.dailyResearchEffort = make(map[string]float64)
-	e.dailyResearchFactor = 0
 	e.era = EraTribal
 	e.knowledge = 0
 }
@@ -321,110 +328,17 @@ func (e *Engine) canResearchTechLocked(id string) bool {
 }
 
 // maxHomeLevelLocked ties residential density upgrades strictly to architectural discoveries.
-func (e *Engine) maxHomeLevelLocked() int {
+func (e *Engine) maxHomeLevelLocked(island int) int {
 	switch {
-	case e.hasTechLocked("steel_framing"):
+	case e.knowsPracticeLocked(island, "steel_framing") && e.knowsPracticeLocked(island, "masonry"):
 		return 4
-	case e.hasTechLocked("sanitation_fire"):
+	case e.knowsPracticeLocked(island, "sanitation_fire") && e.knowsPracticeLocked(island, "masonry"):
 		return 3
-	case e.hasTechLocked("masonry"):
+	case e.knowsPracticeLocked(island, "masonry"):
 		return 2
 	default:
 		return 1
 	}
-}
-
-// researchSurplusFactorLocked gates discovery speed on real survival surplus, health,
-// power stability, and collective curiosity — so struggling or low-curiosity societies can
-// genuinely stagnate for centuries instead of advancing on a guaranteed timer.
-func (e *Engine) researchSurplusFactorLocked() float64 {
-	n := len(e.citizens)
-	if n == 0 {
-		return 0
-	}
-
-	foodSum := 0.0
-	stockSum := 0.0
-	curiositySum := 0.0
-	eduSum := 0.0
-	homeless := 0
-	sick := 0
-
-	for _, c := range e.citizens {
-		foodSum += c.Food
-		stockSum += math.Min(24, c.FoodStock+c.MeatStock)
-		curiositySum += c.Traits.Curiosity
-		eduSum += c.Education
-		if c.HomeID == 0 && !c.OnBoat {
-			homeless++
-		}
-		if c.SickDays > 0 {
-			sick++
-		}
-	}
-
-	for _, b := range e.buildings {
-		if b.Kind == "farm" && !b.OnFire {
-			stockSum += b.FoodReserve
-		}
-	}
-	fn := float64(n)
-	avgFood := foodSum / fn
-	foodPerCap := stockSum / fn
-	avgCuriosity := curiositySum / fn
-	avgEdu := eduSum / fn
-	homelessRatio := float64(homeless) / fn
-	sickRatio := float64(sick) / fn
-
-	// Severe survival stress leaves almost no spare capacity for invention.
-	factor := 1.0
-	if avgFood < 34 {
-		factor *= 0.20
-	} else if avgFood < 48 || foodPerCap < 4.5 {
-		factor *= 0.45
-	} else if avgFood < 58 || foodPerCap < 8 {
-		factor *= 0.75
-	} else if foodPerCap >= 14.0 {
-		factor *= 1.18
-	}
-
-	if homelessRatio > 0.45 {
-		factor *= 0.35
-	} else if homelessRatio > 0.25 {
-		factor *= 0.72
-	}
-
-	if sickRatio > 0.14 {
-		factor *= 0.40
-	}
-
-	// Collective curiosity & education organically determine how fast a society innovates.
-	curiosityMult := clamp(0.25+avgCuriosity*1.55, 0.2, 1.85)
-	factor *= curiosityMult
-
-	// Past Agrarian Era, lack of Schools / Education can cause genuine Medieval stagnation.
-	schools := 0
-	offices := 0
-	for _, b := range e.buildings {
-		if b.Kind == "school" {
-			schools++
-		} else if b.Kind == "office" {
-			offices++
-		}
-	}
-	if e.era >= EraMedieval && !e.hasTechLocked("printing_press") {
-		if schools == 0 {
-			factor *= 0.35
-		} else {
-			factor *= 0.85 + (avgEdu/100.0)*0.65
-		}
-	} else if e.hasTechLocked("printing_press") {
-		factor *= 1.0 + (avgEdu/100.0)*0.35
-	}
-	if e.hasTechLocked("computing") {
-		factor *= 1.0 + math.Min(0.15, float64(offices)*0.025)
-	}
-	return clamp(factor, 0, 2.0)
 }
 
 func techMatchesDomain(def TechDef, domain string) bool {
@@ -441,8 +355,10 @@ func (e *Engine) unlockTechLocked(def TechDef, discoverer *Citizen) {
 		return
 	}
 	name := "Collective Effort"
+	island := 0
 	if discoverer != nil {
 		name = discoverer.FullName()
+		island = discoverer.IslandID
 		discoverer.AddLog(e.year, fmt.Sprintf("Discovered %s!", def.Name))
 		discoverer.Happiness = clamp(discoverer.Happiness+16, 0, 100)
 		discoverer.Wealth += 15 + float64(def.Era)*10
@@ -451,6 +367,7 @@ func (e *Engine) unlockTechLocked(def TechDef, discoverer *Citizen) {
 	e.techUnlocked[def.ID] = TechRecord{
 		Year:       e.year,
 		Discoverer: name,
+		IslandID:   island,
 	}
 	delete(e.techProgress, def.ID)
 	delete(e.lastStudyTick, def.ID)
@@ -460,25 +377,23 @@ func (e *Engine) unlockTechLocked(def TechDef, discoverer *Citizen) {
 	e.syncKnowledgeMetricLocked()
 }
 
-// onCitizenDeathTechDecayLocked models oral-memory loss before Writing:
-// when a knowledgeable adult dies in a Tribal society, unfinished oral insights can be lost.
+// Before Writing, a recent contributor's death can lose part of the oral work on their topic.
 func (e *Engine) onCitizenDeathTechDecayLocked(c *Citizen) {
-	if c == nil || c.AgeYears() < 20 || e.hasTechLocked("writing") {
+	if c == nil || c.LastStudyDay == 0 || c.LastStudyDay > e.tick || e.tick-c.LastStudyDay > DaysPerYear ||
+		e.hasTechLocked("writing") {
+		return
+	}
+	progress := e.techProgress[c.ResearchTopic]
+	if progress <= 0.5 {
 		return
 	}
 	loss := 0.8 + c.Traits.Curiosity*1.2
 	if e.hasTechLocked("oral_tradition") {
 		loss *= 0.55
 	}
-	// Lose a share of the most established oral work. Small discoveries can accumulate.
-	for _, def := range techCatalog {
-		if prog := e.techProgress[def.ID]; prog > 0.5 {
-			lost := math.Min(prog*0.02, loss)
-			e.techProgress[def.ID] = prog - lost
-			e.dailyResearchLoss += lost
-			break
-		}
-	}
+	lost := math.Min(progress*0.02, loss)
+	e.techProgress[c.ResearchTopic] = progress - lost
+	e.dailyResearchLoss += lost
 }
 
 // stepTechResearchLocked runs daily oral-memory decay (before Writing/Printing Press),
@@ -582,8 +497,27 @@ func (e *Engine) syncKnowledgeMetricLocked() {
 	e.knowledge = total
 }
 
+var technologiesByEra = func() [EraFuture + 1][]string {
+	var eras [EraFuture + 1][]string
+	for _, def := range techCatalog {
+		eras[def.Era] = append(eras[def.Era], def.ID)
+	}
+	return eras
+}()
+
 func (e *Engine) techStatusesLocked() []TechStatus {
 	out := make([]TechStatus, len(techCatalog))
+	islandSet := make(map[int]bool)
+	for _, c := range e.citizens {
+		if c.Health > 0 && c.IslandID > 0 {
+			islandSet[c.IslandID] = true
+		}
+	}
+	islands := make([]int, 0, len(islandSet))
+	for island := range islandSet {
+		islands = append(islands, island)
+	}
+	sort.Ints(islands)
 	for i, def := range techCatalog {
 		rec, unlocked := e.techUnlocked[def.ID]
 		prog := e.techProgress[def.ID]
@@ -591,7 +525,24 @@ func (e *Engine) techStatusesLocked() []TechStatus {
 			prog = def.Cost
 		}
 		pct := int(math.Round(clamp((prog/def.Cost)*100.0, 0, 100)))
+		var known, ready, eraBlocked []int
+		requiredEra := ""
+		if def.Era > EraTribal {
+			requiredEra = eraName(def.Era - 1)
+		}
+		for _, island := range islands {
+			if e.knowsPracticeLocked(island, def.ID) {
+				known = append(known, island)
+			} else if !unlocked && e.knowsPrerequisitesLocked(island, def) {
+				if e.knowsPreviousEraLocked(island, def.Era) {
+					ready = append(ready, island)
+				} else {
+					eraBlocked = append(eraBlocked, island)
+				}
+			}
+		}
 		out[i] = TechStatus{
+			OriginIsland: rec.IslandID, KnownOn: known, ReadyOn: ready, RequiredEra: requiredEra, EraBlockedOn: eraBlocked,
 			ID:          def.ID,
 			Name:        def.Name,
 			Era:         def.Era,
@@ -601,7 +552,7 @@ func (e *Engine) techStatusesLocked() []TechStatus {
 			Progress:    math.Round(prog*10) / 10,
 			Pct:         pct,
 			Unlocked:    unlocked,
-			Available:   e.canResearchTechLocked(def.ID),
+			Available:   len(ready) != 0,
 			Researching: !unlocked && e.dailyResearchEffort[def.ID] > 0,
 			Year:        rec.Year,
 			Discoverer:  rec.Discoverer,
@@ -638,9 +589,6 @@ func (e *Engine) techBottleneckLocked() string {
 	}
 	if e.dailyResearchLoss >= 0.0001 {
 		notes = append(notes, "Some unfinished ideas faded today")
-	}
-	if e.researchSurplusFactorLocked() < 0.75 {
-		notes = append(notes, "Limited resources or living conditions slow research")
 	}
 	return strings.Join(notes, " · ")
 }

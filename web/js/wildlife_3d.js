@@ -2,6 +2,8 @@ import { WATER_LEVEL } from "/js/terrain.js";
 
 const animals = {
   deer: { color: 0x9d6741, size: 1, horn: 0xb7a387, hornHeight: 0.13, maturity: 440 },
+  aurochs: { color: 0x54443a, accent: 0x302621, size: 1.39, horn: 0xe0c397, hornHeight: 0.13, maturity: 600 },
+  cattle: { color: 0xb6845e, accent: 0x644630, size: 1.24, horn: 0xe9d1a4, hornHeight: 0.08, maturity: 500 },
   goat: { color: 0xdfd6c6, size: 0.77, horn: 0x50473e, hornHeight: 0.07, maturity: 330 },
   boar: { color: 0x614c44, size: 0.88, maturity: 400 },
   rabbit: { color: 0xab8060, size: 0.45, maturity: 125 },
@@ -13,7 +15,14 @@ const animals = {
   lizard: { color: 0x718b4f, size: 0.55, reptile: true, maturity: 230 },
   tortoise: { color: 0x9b8850, size: 0.79, reptile: true, maturity: 1350 },
   herring: { color: 0x8ed7e2, accent: 0x528caa, size: 0.52, fish: true, maturity: 240 },
-  cod: { color: 0xaeae88, accent: 0x676e56, size: 0.86, fish: true, maturity: 525 },
+  cod: { color: 0xaeae88, accent: 0x676e56, size: 0.86, fish: true, maturity: 470 },
+  bear: { color: 0x6c4837, accent: 0xa98159, size: 1.36, bear: true, maturity: 970 },
+  wildcat: { color: 0xa5815a, accent: 0x644935, size: .56, feline: true, maturity: 295 },
+  cat: { color: 0xc98b54, accent: 0xf0d4a1, size: .46, feline: true, maturity: 255 },
+  junglefowl: { color: 0xa36037, accent: 0x385842, size: .56, fowl: true, maturity: 180 },
+  chicken: { color: 0xd5b58b, accent: 0x8b5d45, size: .60, fowl: true, maturity: 145 },
+  pollinators: { color: 0xe6b84e, accent: 0xf5dfa3, size: .76, insect: true },
+  "pest insects": { color: 0x87aa66, accent: 0xc4ce82, size: .69, insect: true },
 };
 
 export function createWildlifeRenderer(THREE, scene, terrain) {
@@ -36,10 +45,11 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
     const { color, accent } = species;
     const parts = [];
     function add(geometry, tint, x, y, z, sx, sy, sz, ry = 0) {
-      const key = `${geometry.id}:${tint}:${Boolean(species.fish)}`;
+      const castShadow = !(species.fish || species.insect);
+      const key = `${geometry.id}:${tint}:${castShadow}`;
       if (!batches.has(key)) {
         const material = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.9, flatShading: true });
-        batches.set(key, { geometry, material, fish: species.fish, count: 0 });
+        batches.set(key, { geometry, material, castShadow, count: 0 });
       }
       part.position.set(x, y, z);
       part.scale.set(sx, sy, sz);
@@ -48,7 +58,34 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
       parts.push({ batch: batches.get(key), matrix: part.matrix.clone() });
     }
 
-    if (species.fish) {
+    if (species.insect) {
+      for (const [x, y, z] of [[-.13,.28,.04],[.07,.37,.12],[.12,.23,-.14]]) {
+        add(body, color, x, y, z, .045, .044, .065);
+        add(body, accent, x, y+.02, z, .09, .012, .06);
+      }
+    } else if (species.fowl) {
+      add(body, color, 0,.19,0,.19,.22,.31);
+      add(body, accent, 0,.20,-.16,.12,.24,.17);
+      add(body, color, 0,.31,.12,.10,.13,.12);
+      add(body, 0xbc614f, 0,.38,.12,.035,.08,.07);
+      add(body, 0xd6a858, 0,.29,.20,.05,.045,.09);
+      for (const side of [-1,1]) {
+        add(box, 0xa88957, side*.045,.063,.01,.023,.122,.023);
+      }
+    } else if (species.bear || species.feline) {
+      const heavy = species.bear;
+      const height = heavy ? .28 : .20;
+      add(body, color, 0,height,0,heavy ? .29 : .17,heavy ? .29 : .16,heavy ? .51 : .39);
+      add(body, color, 0,height+.063,.24,heavy ? .21 : .13,.16,.18);
+      add(body, accent, 0,height+.02,.32,.102,.075,.12);
+      add(body, color, 0,height,-.23,.05,.06,heavy ? .12 : .34);
+      for (const side of [-1,1]) {
+        add(body, color, side*.069,height+.15,.24,.058,heavy ? .075 : .11,.065);
+        for (const end of [-1,1]) {
+          add(box, color, side*.063,height*.48,end*.122,heavy ? .09 : .046,height,.063);
+        }
+      }
+    } else if (species.fish) {
       add(body, color, 0, 0, 0, 0.20, 0.19, 0.55);
       add(body, accent, 0, 0, -0.27, 0.085, 0.24, 0.13);
       add(body, accent, 0, 0.11, -0.05, 0.055, 0.19, 0.13);
@@ -103,13 +140,43 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
     const mesh = new THREE.InstancedMesh(batch.geometry, batch.material, capacity);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    mesh.castShadow = !batch.fish;
+    mesh.castShadow = batch.castShadow;
     batch.mesh = mesh;
     group.add(mesh);
   }
 
+  function crossesFence(from, to, fence) {
+    let enter = 0, exit = 1;
+    for (const [start, end, low, high] of [
+      [from.x, to.x, fence.minX, fence.maxX],
+      [from.y, to.y, fence.minY, fence.maxY],
+    ]) {
+      if (start === end) {
+        if (start < low || start > high) return false;
+        continue;
+      }
+      const near = (low - start) / (end - start);
+      const far = (high - start) / (end - start);
+      enter = Math.max(enter, Math.min(near, far));
+      exit = Math.min(exit, Math.max(near, far));
+      if (enter > exit) return false;
+    }
+    return true;
+  }
+
   return {
-    onTick(next) {
+    onTick(next, buildings = []) {
+      const fences = [];
+      for (const building of buildings) {
+        if (!(building.fortification?.condition > 0) || building.fire) continue;
+        const edges = building.fortification.segments || [];
+        const xs = edges.filter(edge => edge.across).map(edge => edge.x);
+        const ys = edges.filter(edge => !edge.across).map(edge => edge.y);
+        if (xs.length && ys.length) fences.push({
+          minX: Math.min(...xs) - 0.5, maxX: Math.max(...xs) + 0.5,
+          minY: Math.min(...ys) - 0.5, maxY: Math.max(...ys) + 0.5,
+        });
+      }
       previous = new Map(current.map(a => [a.id, a]));
       current = next.filter(a => Object.hasOwn(animals, a.species));
       const active = new Set(current.map(a => a.id));
@@ -118,6 +185,12 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
       }
       for (const batch of batches.values()) batch.count = 0;
       for (const a of current) {
+        const from = previous.get(a.id);
+        const species = animals[a.species];
+        if (from && !a.ownerId && !species.fish && !species.insect &&
+            (a.behavior === "Driven outside the fence" || fences.some(fence => crossesFence(from, a, fence)))) {
+          previous.delete(a.id);
+        }
         if (!templates.has(a.species)) templates.set(a.species, template(a.species));
         for (const { batch } of templates.get(a.species)) batch.count++;
       }
@@ -130,7 +203,7 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
       for (const batch of batches.values()) batch.cursor = 0;
       for (const animal of current) {
         const species = animals[animal.species];
-        const growth = animal.ageDays === undefined ? 1 : Math.min(1, 0.52 + 0.48 * animal.ageDays / species.maturity);
+        const growth = species.insect || animal.ageDays === undefined ? 1 : Math.min(1, 0.52 + 0.48 * animal.ageDays / species.maturity);
         const prev = previous.get(animal.id) || animal;
         const dx = animal.x - prev.x;
         const dy = animal.y - prev.y;
@@ -140,7 +213,8 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
         const hover = species.bird && (dx || dy) ? 0.2 + 0.55 * Math.sin(Math.PI * interp) : 0;
         const land = terrain.heightAt(x, y);
         let height = species.fish ? WATER_LEVEL + 0.024 : land + hover;
-        if (species.bird && animal.behavior === "Flying to another habitat") {
+        if (species.insect) height += .05 * Math.sin(performance.now()/470+animal.id);
+        if ((species.bird || species.fowl) && animal.behavior === "Flying to another habitat") {
           height = Math.max(land, WATER_LEVEL) + 0.9;
         }
         root.scale.setScalar(species.size * growth);

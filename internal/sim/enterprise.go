@@ -7,8 +7,9 @@ import (
 const workshopWood = 16.0
 
 type HouseholdStock struct {
-	Food  float64 `json:"food"`
-	Coins float64 `json:"coins"`
+	Food          float64 `json:"food"`
+	Coins         float64 `json:"coins"`
+	EggsCollected int     `json:"eggsCollected,omitempty"`
 }
 
 type WorkshopStock struct {

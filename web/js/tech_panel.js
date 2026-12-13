@@ -354,16 +354,17 @@ function renderCard(t, nameByID, unlockedSet) {
         return `<span class="tech-prereq${met ? " met" : ""}">${met ? "✓ " : ""}${esc(label)}</span>`;
       })
       .join("");
-    prereqHTML = `<div class="tech-meta"><span>Requires:</span>${chips}</div>`;
+    prereqHTML = `<div class="tech-meta"><span>Requires</span>${chips}</div>`;
   }
 
   let footerHTML = "";
   if (t.unlocked) {
-    footerHTML = `<div class="tech-meta" style="color:#86efac">Discovered Year ${t.year} by ${esc(t.discoverer || "Citizens")}</div>`;
+    footerHTML = `<div class="tech-meta" style="color:#86efac">Discovered Year ${t.year} by ${esc(t.discoverer || "Citizens")}${t.originIsland ? ` on Island #${t.originIsland}` : ""}</div>` +
+      (t.knownOn?.length ? `<div class="tech-meta">Known on ${t.knownOn.map(id => `Island #${id}`).join(", ")}</div>` : "");
   } else if (t.available) {
     footerHTML =
       `<div class="tech-prog-track"><div class="tech-prog-fill" style="width:${t.pct}%"></div></div>` +
-      `<div class="tech-meta"><span>${t.researching ? "Studied today" : "No study today"}</span><span>${t.progress} / ${t.cost}</span></div>`;
+      `<div class="tech-meta"><span>${t.researching ? "Studied today" : "No study today"}${t.readyOn?.length ? ` · Ready on ${t.readyOn.map(id => `Island #${id}`).join(", ")}` : ""}</span><span>${t.progress} / ${t.cost}</span></div>`;
   }
 
   return (
@@ -374,6 +375,8 @@ function renderCard(t, nameByID, unlockedSet) {
     `</div>` +
     `<div class="tech-unlocks">${esc(t.unlocks)}</div>` +
     prereqHTML +
+    (t.requiredEra ? `<div class="tech-meta">Previous era requirement · All ${esc(t.requiredEra)} discoveries</div>` : "") +
+    (t.eraBlockedOn?.length ? `<div class="tech-meta">Previous era incomplete on ${t.eraBlockedOn.map(id => `Island #${id}`).join(", ")}</div>` : "") +
     footerHTML +
     `</div>`
   );
@@ -438,7 +441,7 @@ export function renderTechTab(container, data) {
     `<button class="tech-pill${activeView === "tree" ? " active" : ""}" data-tech-view="tree">Discovery Graph</button>` +
     `<button class="tech-pill${activeView === "timeline" ? " active" : ""}" data-tech-view="timeline">Era Timeline (${unlockedCount})</button>` +
     `</div>` +
-    `<span style="font-size:10.5px;color:#94a3b8">2 Era techs → advance Era</span>` +
+    `<span style="font-size:10.5px;color:#94a3b8">Topics require direct prerequisites and all discoveries from the previous era</span>` +
     `</div>`;
 
   // 4. Timeline View

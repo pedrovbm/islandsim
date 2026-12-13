@@ -32,34 +32,41 @@ type WorldSnapshot struct {
 	Speed  int          `json:"speed"`
 	DayAcc float64      `json:"dayAcc"`
 
-	NextCitizenID    int            `json:"nextCitizenId"`
-	NextBuildingID   int            `json:"nextBuildingId"`
-	NextExpeditionID int            `json:"nextExpeditionId,omitempty"`
-	VoyagesPlanned   int            `json:"voyagesPlanned,omitempty"`
-	VoyagesDeparted  int            `json:"voyagesDeparted,omitempty"`
-	VoyagesReturned  int            `json:"voyagesReturned,omitempty"`
-	SettlersMoved    int            `json:"settlersMoved,omitempty"`
-	RivalryDeaths    int            `json:"rivalryDeaths,omitempty"`
-	Citizens         []*Citizen     `json:"citizens"`
-	NamesByID        map[int]string `json:"namesById"`
-	Buildings        []*Building    `json:"buildings"`
-	Roads            []*Road        `json:"roads"`
+	NextCitizenID      int                       `json:"nextCitizenId"`
+	NextBuildingID     int                       `json:"nextBuildingId"`
+	NextExpeditionID   int                       `json:"nextExpeditionId,omitempty"`
+	VoyagesPlanned     int                       `json:"voyagesPlanned,omitempty"`
+	VoyageOutcome      VoyageOutcome             `json:"voyageOutcome,omitempty"`
+	SettlementFounders map[int]SettlementFounder `json:"settlementFounders,omitempty"`
+	VoyagesDeparted    int                       `json:"voyagesDeparted,omitempty"`
+	VoyagesReturned    int                       `json:"voyagesReturned,omitempty"`
+	SettlersMoved      int                       `json:"settlersMoved,omitempty"`
+	RivalryDeaths      int                       `json:"rivalryDeaths,omitempty"`
+	Citizens           []*Citizen                `json:"citizens"`
+	NamesByID          map[int]string            `json:"namesById"`
+	Buildings          []*Building               `json:"buildings"`
+	Roads              []*Road                   `json:"roads"`
 
-	CrudeByIsland     map[int]float64           `json:"crudeByIsland"`
-	FuelByIsland      map[int]float64           `json:"fuelByIsland"`
-	WoodByIsland      map[int]float64           `json:"woodByIsland"`
-	StoneByIsland     map[int]float64           `json:"stoneByIsland"`
-	CrimeByIsland     map[int]float64           `json:"crimeByIsland"`
-	WasteByIsland     map[int]float64           `json:"wasteByIsland,omitempty"`
-	PendingBurials    map[int]int               `json:"pendingBurials,omitempty"`
-	Animals           []*Animal                 `json:"animals"`
-	WildGrass         map[int]grassUse          `json:"wildGrass,omitempty"`
-	WildlifeIncidents map[int]WildlifeIncidents `json:"wildlifeIncidents,omitempty"`
-	WildCarrion       map[int]WildlifeCarrion   `json:"wildCarrion,omitempty"`
-	NextAnimalID      int                       `json:"nextAnimalId,omitempty"`
-	IslandAnchors     map[int][2]int            `json:"islandAnchors"`
+	CrudeByIsland      map[int]float64                   `json:"crudeByIsland"`
+	FuelByIsland       map[int]float64                   `json:"fuelByIsland"`
+	WoodByIsland       map[int]float64                   `json:"woodByIsland"`
+	StoneByIsland      map[int]float64                   `json:"stoneByIsland"`
+	CrimeByIsland      map[int]float64                   `json:"crimeByIsland"`
+	WasteByIsland      map[int]float64                   `json:"wasteByIsland,omitempty"`
+	PendingBurials     map[int]int                       `json:"pendingBurials,omitempty"`
+	Animals            []*Animal                         `json:"animals"`
+	WildGrass          map[int]grassUse                  `json:"wildGrass,omitempty"`
+	WildlifeIncidents  map[int]WildlifeIncidents         `json:"wildlifeIncidents,omitempty"`
+	WildCarrion        map[int]WildlifeCarrion           `json:"wildCarrion,omitempty"`
+	WildlifeEvents     map[int]map[string]WildlifeEvents `json:"wildlifeEvents,omitempty"`
+	WildlifeHistory    []WildlifeYear                    `json:"wildlifeHistory,omitempty"`
+	HabitatDisturbance map[int]HabitatDisturbance        `json:"habitatDisturbance,omitempty"`
+	InsectPatches      []InsectPatch                     `json:"insectPatches,omitempty"`
+	NextAnimalID       int                               `json:"nextAnimalId,omitempty"`
+	IslandAnchors      map[int][2]int                    `json:"islandAnchors"`
 
 	TechUnlocked     map[string]TechRecord      `json:"techUnlocked"`
+	IslandPractices  map[int]map[string]bool    `json:"islandPractices,omitempty"`
 	TechProgress     map[string]float64         `json:"techProgress"`
 	ResearchEvidence map[int]map[string]float64 `json:"researchEvidence,omitempty"`
 	LastStudyTick    map[string]uint64          `json:"lastStudyTick,omitempty"`
@@ -112,74 +119,81 @@ func (e *Engine) ExportSnapshot() ([]byte, error) {
 	}
 
 	snap := WorldSnapshot{
-		Version:           13,
-		SavedAt:           time.Now().UTC(),
-		World:             e.world,
-		Tick:              e.tick,
-		Year:              e.year,
-		Day:               e.day,
-		Speed:             e.speed,
-		DayAcc:            e.dayAcc,
-		NextCitizenID:     e.nextCitizenID,
-		NextBuildingID:    e.nextBuildingID,
-		NextExpeditionID:  e.nextExpeditionID,
-		VoyagesPlanned:    e.voyagesPlanned,
-		VoyagesDeparted:   e.voyagesDeparted,
-		VoyagesReturned:   e.voyagesReturned,
-		SettlersMoved:     e.settlersMoved,
-		RivalryDeaths:     e.rivalryDeaths,
-		Citizens:          e.citizens,
-		NamesByID:         e.namesByID,
-		Buildings:         e.buildings,
-		Roads:             e.roads,
-		CrudeByIsland:     e.crudeByIsland,
-		FuelByIsland:      e.fuelByIsland,
-		WoodByIsland:      e.woodByIsland,
-		StoneByIsland:     e.stoneByIsland,
-		CrimeByIsland:     e.crimeByIsland,
-		WasteByIsland:     e.wasteByIsland,
-		PendingBurials:    e.pendingBurials,
-		Animals:           e.animals,
-		WildGrass:         e.wildGrass,
-		WildlifeIncidents: e.wildlifeIncidents,
-		WildCarrion:       e.wildCarrion,
-		NextAnimalID:      e.nextAnimalID,
-		IslandAnchors:     e.islandAnchors,
-		TechUnlocked:      e.techUnlocked,
-		TechProgress:      e.techProgress,
-		ResearchEvidence:  e.researchEvidence,
-		LastStudyTick:     e.lastStudyTick,
-		Religions:         e.religions,
-		NextReligionID:    e.nextReligionID,
-		FounderGenome:     e.founderGenome,
-		GenomeHistory:     e.genomeHistory,
-		Polities:          e.polities,
-		IslandPolity:      e.islandPolity,
-		NextPolityID:      e.nextPolityID,
-		Relations:         e.relations,
-		Wars:              e.wars,
-		NextWarID:         e.nextWarID,
-		TotalWarDead:      e.totalWarDead,
-		AtomicStrikes:     e.atomicStrikes,
-		TotalBirths:       e.totalBirths,
-		TotalDeaths:       e.totalDeaths,
-		Knowledge:         e.knowledge,
-		Era:               e.era,
-		SpawnX:            e.spawnX,
-		SpawnY:            e.spawnY,
-		GDPWindow:         e.gdpWindow,
-		CrimeWindow:       e.crimeWindow,
-		BirthWindow:       e.birthWindow,
-		DeathWindow:       e.deathWindow,
-		WindowIdx:         e.windowIdx,
-		DeathAges:         e.deathAges,
-		Chronicle:         e.chronicle,
-		NextChronID:       e.nextChronID,
-		History:           e.history,
-		Milestones:        e.milestones,
-		DiscoveredIslands: e.discoveredIslands,
-		RecentEvents:      e.recentEvents,
-		Anomalies:         anoms,
+		Version:            13,
+		SavedAt:            time.Now().UTC(),
+		World:              e.world,
+		Tick:               e.tick,
+		Year:               e.year,
+		Day:                e.day,
+		Speed:              e.speed,
+		DayAcc:             e.dayAcc,
+		NextCitizenID:      e.nextCitizenID,
+		NextBuildingID:     e.nextBuildingID,
+		NextExpeditionID:   e.nextExpeditionID,
+		VoyagesPlanned:     e.voyagesPlanned,
+		VoyageOutcome:      e.voyageOutcome,
+		SettlementFounders: e.settlementFounders,
+		VoyagesDeparted:    e.voyagesDeparted,
+		VoyagesReturned:    e.voyagesReturned,
+		SettlersMoved:      e.settlersMoved,
+		RivalryDeaths:      e.rivalryDeaths,
+		Citizens:           e.citizens,
+		NamesByID:          e.namesByID,
+		Buildings:          e.buildings,
+		Roads:              e.roads,
+		CrudeByIsland:      e.crudeByIsland,
+		FuelByIsland:       e.fuelByIsland,
+		WoodByIsland:       e.woodByIsland,
+		StoneByIsland:      e.stoneByIsland,
+		CrimeByIsland:      e.crimeByIsland,
+		WasteByIsland:      e.wasteByIsland,
+		PendingBurials:     e.pendingBurials,
+		Animals:            e.animals,
+		WildGrass:          e.wildGrass,
+		WildlifeIncidents:  e.wildlifeIncidents,
+		WildCarrion:        e.wildCarrion,
+		WildlifeEvents:     e.wildlifeEvents,
+		WildlifeHistory:    e.wildlifeHistory,
+		HabitatDisturbance: e.habitatDisturbance,
+		InsectPatches:      e.insectPatches,
+		NextAnimalID:       e.nextAnimalID,
+		IslandAnchors:      e.islandAnchors,
+		TechUnlocked:       e.techUnlocked,
+		IslandPractices:    e.islandPractices,
+		TechProgress:       e.techProgress,
+		ResearchEvidence:   e.researchEvidence,
+		LastStudyTick:      e.lastStudyTick,
+		Religions:          e.religions,
+		NextReligionID:     e.nextReligionID,
+		FounderGenome:      e.founderGenome,
+		GenomeHistory:      e.genomeHistory,
+		Polities:           e.polities,
+		IslandPolity:       e.islandPolity,
+		NextPolityID:       e.nextPolityID,
+		Relations:          e.relations,
+		Wars:               e.wars,
+		NextWarID:          e.nextWarID,
+		TotalWarDead:       e.totalWarDead,
+		AtomicStrikes:      e.atomicStrikes,
+		TotalBirths:        e.totalBirths,
+		TotalDeaths:        e.totalDeaths,
+		Knowledge:          e.knowledge,
+		Era:                e.era,
+		SpawnX:             e.spawnX,
+		SpawnY:             e.spawnY,
+		GDPWindow:          e.gdpWindow,
+		CrimeWindow:        e.crimeWindow,
+		BirthWindow:        e.birthWindow,
+		DeathWindow:        e.deathWindow,
+		WindowIdx:          e.windowIdx,
+		DeathAges:          e.deathAges,
+		Chronicle:          e.chronicle,
+		NextChronID:        e.nextChronID,
+		History:            e.history,
+		Milestones:         e.milestones,
+		DiscoveredIslands:  e.discoveredIslands,
+		RecentEvents:       e.recentEvents,
+		Anomalies:          anoms,
 	}
 
 	rawJSON, err := json.Marshal(snap)
@@ -242,6 +256,10 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	e.wildGrass = snap.WildGrass
 	e.wildlifeIncidents = snap.WildlifeIncidents
 	e.wildCarrion = snap.WildCarrion
+	e.wildlifeEvents, e.wildlifeHistory = snap.WildlifeEvents, snap.WildlifeHistory
+	e.habitatDisturbance, e.insectPatches = snap.HabitatDisturbance, snap.InsectPatches
+	e.indexWildlifeCoastsLocked()
+	e.indexOwnedWildlifeLocked()
 	if e.wildGrass == nil {
 		e.wildGrass = make(map[int]grassUse)
 	}
@@ -264,8 +282,14 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	e.nextExpeditionID = max(1, snap.NextExpeditionID)
 	e.voyagesPlanned, e.settlersMoved, e.rivalryDeaths = snap.VoyagesPlanned, snap.SettlersMoved, snap.RivalryDeaths
 	e.voyagesDeparted, e.voyagesReturned = snap.VoyagesDeparted, snap.VoyagesReturned
+	e.voyageOutcome, e.settlementFounders = snap.VoyageOutcome, snap.SettlementFounders
 	e.citizens = snap.Citizens
 	e.buildings = snap.Buildings
+	for _, b := range e.buildings {
+		if b.Kind == "hut" && b.Level == 2 && b.Architecture == "" {
+			b.Architecture = "stone"
+		}
+	}
 
 	e.citizenByID = make(map[int]*Citizen, len(e.citizens))
 	for _, c := range e.citizens {
@@ -312,6 +336,9 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	e.buildingByTile = make(map[int]*Building, len(e.buildings))
 	for _, b := range e.buildings {
 		b.Occupants = nil
+		if b.Kind == "farm" && b.LastFarmWork == 0 && !b.Fallow {
+			b.LastFarmWork = e.tick
+		}
 		e.buildingByID[b.ID] = b
 		e.buildingByTile[b.Y*e.world.Width+b.X] = b
 	}
@@ -366,6 +393,7 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	e.spawnY = snap.SpawnY
 
 	e.techUnlocked = snap.TechUnlocked
+	e.islandPractices = snap.IslandPractices
 	e.techProgress = snap.TechProgress
 	e.lastStudyTick = snap.LastStudyTick
 	if e.lastStudyTick == nil {
@@ -376,7 +404,6 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 		e.researchEvidence = make(map[int]map[string]float64)
 	}
 	e.dailyResearchEffort = make(map[string]float64)
-	e.dailyResearchFactor = 0
 	if snap.Version < 6 && len(e.techUnlocked) == 0 {
 		if e.era == 2 {
 			e.era = EraIndustrial
@@ -413,6 +440,8 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	if _, ok := e.islandAnchors[1]; !ok {
 		e.islandAnchors[1] = [2]int{e.spawnX, e.spawnY}
 	}
+	e.hydrateFortificationsLocked()
+	e.clearFencedWildlifeLocked(e.wildlifeBarriersLocked())
 
 	e.gdpWindow = snap.GDPWindow
 	e.crimeWindow = snap.CrimeWindow
@@ -455,6 +484,9 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 	} else {
 		e.upgradeRoadsLocked()
 		e.pruneOrphanRoadsLocked()
+	}
+	if len(e.insectPatches) != insectColumns(e.world.Width)*insectColumns(e.world.Height) {
+		e.initInsectPatchesLocked()
 	}
 	e.roadsDirty = true
 	e.lastSimAt = time.Now().UTC()

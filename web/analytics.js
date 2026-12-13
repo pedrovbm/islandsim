@@ -25,6 +25,12 @@
   const eventFeed = document.getElementById("event-feed");
   const tabOverview = document.getElementById("tab-overview");
   const tabWildlife = document.getElementById("tab-wildlife");
+  const wildlifeCensus = document.getElementById("wildlife-census");
+  const wildlifeHistory = document.getElementById("wildlife-history");
+  const wildlifeSpecies = document.getElementById("wildlife-species");
+  const wildlifeIsland = document.getElementById("wildlife-island");
+  let wildlifeRequest = null;
+  let wildlifeFetchAt = -Infinity;
   const tabChronicle = document.getElementById("tab-chronicle");
   const chronFilters = document.getElementById("chron-filters");
   const eraBadgeEl = document.getElementById("era-badge");
@@ -395,12 +401,20 @@
         `<div class="kpi-strip">` +
         `<div class="kpi-box"><div class="kpi-label">Voyages planned</div><div class="kpi-val">${choices.voyagePlans}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Departures / returns</div><div class="kpi-val">${choices.voyageDepartures} / ${choices.voyageReturns}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">Landings / chose to return</div><div class="kpi-val">${choices.voyageOutcome?.landed ?? 0} / ${choices.voyageOutcome?.declined ?? 0}</div></div>` +
+        `<div class="kpi-box"><div class="kpi-label">No route / abandoned</div><div class="kpi-val">${choices.voyageOutcome?.noRoute ?? 0} / ${choices.voyageOutcome?.abandoned ?? 0}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Settlers moved</div><div class="kpi-val">${choices.settlersMoved}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Deaths in feuds</div><div class="kpi-val">${choices.feudDeaths}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Friendship ties</div><div class="kpi-val">${choices.friendshipTies}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Rivalry ties</div><div class="kpi-val">${choices.rivalryTies}</div></div>` +
         `<div class="kpi-box"><div class="kpi-label">Learning episodes, living citizens</div><div class="kpi-val">${choices.learningEpisodes}</div></div>` +
         `</div>`;
+      const founders = Object.entries(choices.founders || {});
+      if (founders.length) {
+        html += `<div class="section-label">Settlement founders</div><ul>` + founders.map(([island, founder]) =>
+          `<li>${esc(founder.name)} · Island #${esc(island)} · Year ${founder.year} · from Island #${founder.originIslandId}</li>`
+        ).join("") + "</ul>";
+      }
     }
 
     const livingRels = (data.religions || []).filter((r) => !r.extinctYear);
@@ -517,10 +531,115 @@
       `<tr><th scope="row">Island ${islandId}</th><td>${incident.attacks || 0}</td>` +
       `<td>${incident.fatalities || 0}</td><td>${formatCompact(incident.cropsEaten || 0)}</td>` +
       `<td>${incident.structuresLost || 0}</td></tr>`).join("");
-    tabWildlife.innerHTML = summary + (reports ? `<table class="wildlife-table"><caption>Wildlife incidents</caption>` +
+    wildlifeCensus.innerHTML = summary + (reports ? `<table class="wildlife-table"><caption>Wildlife incidents</caption>` +
       `<thead><tr><th scope="col">Island</th><th scope="col">Attacks</th><th scope="col">Deaths</th>` +
       `<th scope="col">Crop loss</th><th scope="col">Buildings lost</th></tr></thead><tbody>${reports}</tbody></table>` : "") + tables;
   }
+
+  function renderWildlifeChart(populations) {
+    const canvas = document.getElementById("wildlife-sparkline");
+    const scale = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth || 320, h = 112;
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const context = canvas.getContext("2d");
+    context.scale(scale,scale);
+    const top = 18, bottom = h-20, left = 43, right = w-7;
+    const peak = Math.max(1,...populations.map(point => point.count));
+    context.font = "10px system-ui";
+    context.fillStyle = "#9baec3";
+    context.fillText(formatCompact(peak),2,top+4);
+    context.fillText("0",2,bottom+4);
+    context.fillText(`Year ${populations[0].year}`,left,h-3);
+    context.textAlign = "right";
+    if (populations.length > 1) context.fillText(`Year ${populations.at(-1).year}`,right,h-3);
+    context.strokeStyle = "#3a5166";
+    context.beginPath();
+    context.moveTo(left,top);
+    context.lineTo(left,bottom);
+    context.lineTo(right,bottom);
+    context.stroke();
+    context.strokeStyle = "#86e1ad";
+    context.lineWidth = 2;
+    context.beginPath();
+    populations.forEach(({count}, i) => {
+      const x = left + (right-left)*i/Math.max(1,populations.length-1);
+      const y = bottom-(bottom-top)*count/peak;
+      if (i === 0) context.moveTo(x,y);
+      else context.lineTo(x,y);
+      if (populations.length === 1) context.lineTo(x+4,y);
+    });
+    context.stroke();
+  }
+
+  function renderWildlifeReport(report) {
+    const islandFilter = wildlifeIsland.value;
+    const optionIslands = [...new Set((report.habitats || []).map(row => row.island))].sort((a,b) => a-b);
+    if (wildlifeIsland.dataset.options !== optionIslands.join(",")) {
+      wildlifeIsland.replaceChildren(new Option("All islands and seas",""),new Option("Open sea","0"),
+        ...optionIslands.map(id => new Option(`Island ${id}`,id)));
+      wildlifeIsland.value = optionIslands.includes(Number(islandFilter)) || islandFilter === "0" ? islandFilter : "";
+      wildlifeIsland.dataset.options = optionIslands.join(",");
+    }
+
+    const history = [...(report.history || []),report.current];
+    const count = (record, field) => (record?.populations || []).reduce((total,row) => total+(row[field] || 0),0);
+    const totals = history.map(record => ({year:record.year,count:count(record,"count")}));
+    const causes = ["oldAge","starvation","predation","hunting","travel"];
+    const eventsWasOpen = wildlifeHistory.querySelector("details")?.open ?? history.length <= 6;
+    const rows = history.slice().reverse().map(record =>
+      `<tr><th scope="row">${record.year}</th><td>${count(record,"count")}</td><td>${count(record,"births")}</td>` +
+      `<td>${causes.map(cause => count(record,cause)).join(" / ")}</td>` +
+      `<td>${count(record,"arrivals")} / ${count(record,"departures")}</td></tr>`).join("");
+    const current = report.current;
+    const habitats = (report.habitats || []).filter(row => !islandFilter || row.island === Number(islandFilter));
+    const habitatRows = habitats.map(row =>
+      `<tr><th scope="row">Island ${row.island}</th><td>${formatCompact(row.woodlandCover)}</td>` +
+      `<td>${row.fallowFields || 0}</td><td>${row.pollinatorPatches}</td><td>${row.pestPatches}</td></tr>`).join("");
+    const encountered = totals.findLastIndex(point => point.count > 0);
+    const zeroYear = encountered >= 0 && encountered < totals.length-1 ? totals[encountered+1].year : null;
+    const notice = wildlifeSpecies.value && zeroYear !== null ?
+      `<p class="wildlife-summary">The population reached zero in Year ${zeroYear}.</p>` : "";
+    wildlifeHistory.innerHTML =
+      `<p class="wildlife-summary"><strong>${formatCompact(count(current,"count"))}</strong> living · ` +
+      `${count(current,"fertileFemales")} females and ${count(current,"fertileMales")} males in breeding condition · ` +
+      `${count(current,"hungry")} hungry</p>` + notice +
+      (history.length > 1 ? `<canvas id="wildlife-sparkline" role="img" aria-label="Annual wildlife population from year ${totals[0].year} to year ${totals.at(-1).year}"></canvas>` : "") +
+      `<details class="wildlife-annual"${eventsWasOpen ? " open" : ""}>` +
+      `<summary>Population and events by year</summary><table class="wildlife-table">` +
+      `<thead><tr><th scope="col">Year</th><th scope="col">Alive</th><th scope="col">Births</th>` +
+      `<th scope="col">Deaths<small>Age / hunger / preyed on / hunted / travel</small></th><th scope="col">In / out</th></tr></thead>` +
+      `<tbody>${rows}</tbody></table></details>` +
+      (habitatRows ? `<table class="wildlife-table"><caption>Habitat and insect activity</caption>` +
+      `<thead><tr><th scope="col">Island</th><th scope="col">Woodland<small>Full-cover tile equivalents</small></th>` +
+      `<th scope="col">Fallow fields</th><th scope="col">Pollinator patches</th><th scope="col">Pest patches</th></tr></thead><tbody>${habitatRows}</tbody></table>` : "");
+    if (history.length > 1) renderWildlifeChart(totals);
+  }
+
+  async function fetchWildlifeHistory(force = false) {
+    if (!isOpen() || activeTab !== "wildlife") return;
+    if (!force && (wildlifeRequest || performance.now()-wildlifeFetchAt < 5000)) return;
+    wildlifeRequest?.abort();
+    const request = new AbortController();
+    wildlifeRequest = request;
+    const params = new URLSearchParams({species:wildlifeSpecies.value,island:wildlifeIsland.value});
+    try {
+      const response = await fetch(`/api/wildlife-history?${params}`, { signal:request.signal });
+      if (!response.ok) throw new Error("Wildlife history unavailable");
+      const report = await response.json();
+      if (wildlifeRequest === request && activeTab === "wildlife") renderWildlifeReport(report);
+    } catch {
+      if (wildlifeRequest === request) wildlifeHistory.textContent = "Wildlife history is unavailable.";
+    } finally {
+      if (wildlifeRequest === request) {
+        wildlifeRequest = null;
+        wildlifeFetchAt = performance.now();
+      }
+    }
+  }
+
+  wildlifeSpecies.addEventListener("change", () => fetchWildlifeHistory(true));
+  wildlifeIsland.addEventListener("change", () => fetchWildlifeHistory(true));
 
   function renderChronicle(entries) {
     const listEl = document.getElementById("chronicle-list");
@@ -547,7 +666,17 @@
 
   function renderAll(data) {
     renderOverview(data);
-    if (activeTab === "wildlife") renderWildlife(data);
+    if (activeTab === "wildlife") {
+      renderWildlife(data);
+      const species = (data.wildlife || []).map(row => row.species);
+      if (wildlifeSpecies.dataset.options !== species.join(",")) {
+        const selected = wildlifeSpecies.value;
+        wildlifeSpecies.replaceChildren(new Option("All species",""), ...species.map(name => new Option(name,name)));
+        wildlifeSpecies.value = species.includes(selected) ? selected : "";
+        wildlifeSpecies.dataset.options = species.join(",");
+      }
+      fetchWildlifeHistory();
+    }
     if (techPanel && tabTech && activeTab === "tech") {
       techPanel.renderTechTab(tabTech, data);
     }

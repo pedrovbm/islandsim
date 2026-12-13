@@ -216,6 +216,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
   let roadsGroup = null;
 
   let occupiedSet = new Set();
+  let clearedWoodland = new Set();
   let lastRoads = [];
 
   const dummy = new THREE.Object3D();
@@ -461,7 +462,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
       for (let tx = 0; tx < width; tx++) {
         const idx = ty * width + tx;
         const t = tiles[idx];
-        if ((!t.revealed && !peekFog) || occupiedSet.has(idx)) continue;
+        if ((!t.revealed && !peekFog) || occupiedSet.has(idx) || clearedWoodland.has(idx)) continue;
 
         let count = 0;
         if (t.biome === biomes.FOREST) {
@@ -603,6 +604,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
       smart: [],
       plaza: [],
       bridges: [],
+      stoneBridges: [],
     };
 
     for (const r of lastRoads) {
@@ -614,7 +616,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
       const rotY = horizontal ? Math.PI * 0.5 : 0;
 
       if (r.br) {
-        buckets.bridges.push({ r, rotY });
+        buckets[r.sb ? "stoneBridges" : "bridges"].push({ r, rotY });
         continue;
       }
       if (r.t === 2) {
@@ -669,24 +671,26 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
     }
 
     // River bridges with deck + twin side railings
-    if (buckets.bridges.length) {
+    for (const [bridges, stone] of [[buckets.bridges, false], [buckets.stoneBridges, true]]) {
+      if (bridges.length === 0) continue;
       const deckGeom = new THREE.BoxGeometry(0.96, BRIDGE_DECK_THICKNESS, 1.02);
       const deckMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        map: texLib?.timberPlank || null,
+        map: (stone ? texLib?.stoneMasonry : texLib?.timberPlank) || null,
         roughness: 0.82,
       });
-      const deckInst = new THREE.InstancedMesh(deckGeom, deckMat, buckets.bridges.length);
+      const deckInst = new THREE.InstancedMesh(deckGeom, deckMat, bridges.length);
       deckInst.castShadow = true;
       deckInst.receiveShadow = true;
 
-      const railGeom = new THREE.BoxGeometry(0.08, 0.18, 1.02);
-      const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6 });
-      const railInst = new THREE.InstancedMesh(railGeom, railMat, buckets.bridges.length * 2);
+      const railGeom = new THREE.BoxGeometry(stone ? .14 : .08, .18, 1.02);
+      const railMat = new THREE.MeshStandardMaterial({ color: stone ? 0x988978 : 0x64748b, roughness: 0.8 });
+      const railInst = new THREE.InstancedMesh(railGeom, railMat, bridges.length * 2);
       railInst.castShadow = true;
+      const arches = stone ? new THREE.InstancedMesh(new THREE.TorusGeometry(.38, .075, 5, 14, Math.PI), railMat, bridges.length * 2) : null;
 
-      for (let i = 0; i < buckets.bridges.length; i++) {
-        const { r, rotY } = buckets.bridges[i];
+      for (let i = 0; i < bridges.length; i++) {
+        const { r, rotY } = bridges[i];
         const wx = tileToWorldX(r.x);
         const wz = tileToWorldZ(r.y);
         const by = BRIDGE_DECK_Y - BRIDGE_DECK_THICKNESS / 2;
@@ -705,11 +709,21 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
           dummy.rotation.set(0, rotY, 0);
           dummy.updateMatrix();
           railInst.setMatrixAt(i * 2 + side, dummy.matrix);
+          if (arches) {
+            dummy.position.set(wx + cosR * sign, by - .42, wz - sinR * sign);
+            dummy.rotation.set(0, rotY + Math.PI/2, 0);
+            dummy.updateMatrix();
+            arches.setMatrixAt(i * 2 + side, dummy.matrix);
+          }
         }
       }
       deckInst.instanceMatrix.needsUpdate = true;
       railInst.instanceMatrix.needsUpdate = true;
       roadsGroup.add(deckInst, railInst);
+      if (arches) {
+        arches.instanceMatrix.needsUpdate = true;
+        roadsGroup.add(arches);
+      }
     }
 
     root.add(roadsGroup);
@@ -736,7 +750,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
     worldToTile,
     heightAt,
 
-    build(worldData, buildings = [], roads = [], season = "Spring", showUndiscovered = false) {
+    build(worldData, buildings = [], roads = [], season = "Spring", showUndiscovered = false, cleared = []) {
       peekFog = showUndiscovered;
       width = worldData.width ?? worldData.w ?? 0;
       height = worldData.height ?? worldData.h ?? 0;
@@ -750,6 +764,7 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
         tiles[i] = readTile(rawTiles[i], biomes);
       }
 
+      clearedWoodland = new Set(cleared || []);
       occupiedSet = new Set();
       for (const b of buildings || []) occupiedSet.add(b.y * width + b.x);
       for (const r of roads || []) occupiedSet.add(r.y * width + r.x);
@@ -814,6 +829,13 @@ export function createTerrainSystem(THREE, scene, texLib, opts = {}) {
 
       if (roadsChanged) rebuildRoads();
       if (occChanged) rebuildFoliage();
+    },
+
+    updateWoodland(cleared) {
+      if (!Array.isArray(cleared)) return;
+      if (cleared.length === clearedWoodland.size && cleared.every(index => clearedWoodland.has(index))) return;
+      clearedWoodland = new Set(cleared);
+      rebuildFoliage();
     },
 
     setPeekFog(enabled) {

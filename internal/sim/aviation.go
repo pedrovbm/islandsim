@@ -534,6 +534,7 @@ func (e *Engine) stepTransitLocked(daysToRun int) {
 				kept = append(kept, sh)
 			} else if sh.Role == "trade" {
 				e.dayGDP += 14.0 + float64(sh.Tier)*6.0
+				e.adoptFromContactLocked(sh.OriginIsland, sh.DestIsland, "visiting merchants", nil)
 			}
 		}
 		e.ships = kept

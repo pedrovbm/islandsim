@@ -55,6 +55,10 @@ func buildingDisplayName(kind string, level int) string {
 	switch kind {
 	case "fortification":
 		return [...]string{"Timber Fence", "Stone Wall", "City Wall"}[max(1, min(3, level))-1]
+	case "windmill":
+		return "Windmill"
+	case "livestock_pen":
+		return "Livestock Pen"
 	case "workshop":
 		return "Workshop"
 	case "waste_yard":
@@ -186,6 +190,8 @@ func civicProjectSpec(p BuildProject) (kind, chronCat string, woodCost, gdpVal f
 		return "campfire", "society", 8, 20
 	case ProjectFarm:
 		return "farm", "economy", 10, 35
+	case ProjectWindmill:
+		return "windmill", "economy", 23, 75
 	case ProjectCityHall:
 		return "city_hall", "society", 24, 95
 	case ProjectSchool:
@@ -246,18 +252,18 @@ func projectBuildingKind(p BuildProject) string {
 }
 
 // maxFarmLevelLocked returns the highest Farm Plot tier unlocked by discovered technologies.
-// 1: Garden Plot -> 2: Plowed Wheat -> 3: Mechanized Estate -> 4: Hydroponic Greenhouse -> 5: Vertical Bio-Farm
-func (e *Engine) maxFarmLevelLocked() int {
+// Estate farms can adopt steam machinery as a separate renovation.
+func (e *Engine) maxFarmLevelLocked(island int) int {
 	switch {
-	case e.hasTechLocked("arcology"):
+	case e.knowsPracticeLocked(island, "arcology"):
 		return 5
-	case e.hasTechLocked("hydroponics"):
+	case e.knowsPracticeLocked(island, "hydroponics"):
 		return 4
-	case e.hasTechLocked("engineering") || e.hasTechLocked("steam_power"):
+	case e.knowsPracticeLocked(island, "engineering") || e.knowsPracticeLocked(island, "steam_power"):
 		return 3
-	case e.hasTechLocked("agriculture"):
+	case e.knowsPracticeLocked(island, "agriculture"):
 		return 2
-	case e.hasTechLocked("domestication"):
+	case e.knowsPracticeLocked(island, "domestication"):
 		return 1
 	default:
 		return 0
@@ -267,7 +273,7 @@ func (e *Engine) maxFarmLevelLocked() int {
 // maxHomeLevelAtLocked enforces Downtown vs. Suburb zoning so skyscrapers cluster in
 // the urban core while outer neighborhoods stay colorful low-rise suburban homes.
 func (e *Engine) maxHomeLevelAtLocked(x, y, islandID int) int {
-	techMax := e.maxHomeLevelLocked()
+	techMax := e.maxHomeLevelLocked(islandID)
 	if techMax <= 2 {
 		return techMax
 	}
@@ -331,7 +337,7 @@ func (e *Engine) findBuildSiteLocked(cx, cy, islandID int, kind string) (int, in
 					continue
 				}
 				idx := y*e.world.Width + x
-				if _, taken := e.buildingByTile[idx]; taken {
+				if _, taken := e.buildingByTile[idx]; taken || e.inLivestockPenLocked(x, y, islandID) {
 					continue
 				}
 				if _, hasRoad := e.roadByTile[idx]; hasRoad {
@@ -375,7 +381,7 @@ func (e *Engine) findBuildSiteLocked(cx, cy, islandID int, kind string) (int, in
 					continue
 				}
 				idx := y*e.world.Width + x
-				if _, taken := e.buildingByTile[idx]; taken {
+				if _, taken := e.buildingByTile[idx]; taken || e.inLivestockPenLocked(x, y, islandID) {
 					continue
 				}
 				if _, hasRoad := e.roadByTile[idx]; hasRoad {
@@ -431,7 +437,7 @@ func (e *Engine) findBuildSiteLocked(cx, cy, islandID int, kind string) (int, in
 					continue
 				}
 				idx := y*e.world.Width + x
-				if _, taken := e.buildingByTile[idx]; taken {
+				if _, taken := e.buildingByTile[idx]; taken || e.inLivestockPenLocked(x, y, islandID) {
 					continue
 				}
 				if _, hasRoad := e.roadByTile[idx]; hasRoad {
@@ -495,6 +501,8 @@ func (e *Engine) findBuildSiteLocked(cx, cy, islandID int, kind string) (int, in
 		idealRadius = 5.0
 	case "school", "university", "lab", "hospital", "police", "fire_station", "shrine", "gas_station", "theater":
 		idealRadius = 8.0
+	case "windmill":
+		idealRadius = 11.5
 	case "stadium":
 		idealRadius = 11.0
 	case "factory", "power", "fusion", "waste_yard", "graveyard":
@@ -522,7 +530,7 @@ func (e *Engine) findBuildSiteLocked(cx, cy, islandID int, kind string) (int, in
 				continue
 			}
 			idx := y*e.world.Width + x
-			if _, taken := e.buildingByTile[idx]; taken {
+			if _, taken := e.buildingByTile[idx]; taken || e.inLivestockPenLocked(x, y, islandID) {
 				continue
 			}
 			if _, hasRoad := e.roadByTile[idx]; hasRoad {
@@ -645,7 +653,7 @@ func (e *Engine) executeFarmPlotLocked(c *Citizen, season string, techBonus, pow
 	case 3:
 		levelMult = 1.95
 		// Mechanized estate farms gain a tractor/logistics boost when fuel is stocked.
-		if e.fuelByIsland[c.IslandID] >= 4.0 {
+		if plot.Architecture == "steam" && e.fuelByIsland[c.IslandID] >= 4.0 {
 			levelMult += 0.35
 		}
 	case 4:
@@ -656,7 +664,20 @@ func (e *Engine) executeFarmPlotLocked(c *Citizen, season string, techBonus, pow
 
 	// Crowded plots have less room to work. Higher tiers support more workers.
 	roomToWork := clamp(float64(plot.Level+2)/float64(workers[plot.ID]), 0.35, 1)
+	plot.LastFarmWork, plot.Fallow = e.tick, false
 	yield := (6.1 + c.Traits.WorkEthic*2.6) * techBonus * seasonMult * levelMult * roomToWork
+	if insects := e.insectPatchAtLocked(plot.X, plot.Y); insects != nil && plot.Level < 4 {
+		pollination := yield * min(.21, insects.Pollinators*.026)
+		loss := yield * min(.30, math.Max(0, insects.Pests-2)*.031)
+		plot.PollinationGain += pollination
+		plot.InsectCropLoss += loss
+		yield += pollination - loss
+	}
+	if plot.Level == 2 || plot.Level == 3 {
+		if mill := e.findNearestBuildingLocked(float64(plot.X), float64(plot.Y), plot.IslandID, "windmill"); mill != nil && !mill.OnFire && math.Hypot(float64(mill.X-plot.X), float64(mill.Y-plot.Y)) <= 12 {
+			yield *= 1.10
+		}
+	}
 	kept := math.Min(yield*0.4, math.Max(0, 24-c.FoodStock))
 	c.FoodStock += kept
 	funded := math.Min(plot.FarmCash, yield*0.72)

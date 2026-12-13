@@ -699,6 +699,7 @@ function barHTML(label, pct, color) {
 
 function renderCitizenMind(mind) {
   const panel = document.getElementById("c-mind");
+  const historyWasOpen = panel.querySelector(".citizen-decisions")?.open || false;
   panel.replaceChildren();
   if (!mind) return;
   const title = document.createElement("div");
@@ -721,6 +722,27 @@ function renderCitizenMind(mind) {
     key.textContent = row[0] + " ";
     line.append(key, row[1]);
     panel.append(line);
+  }
+  if (mind.decisions?.length) {
+    const history = document.createElement("details");
+    history.className = "citizen-decisions";
+    history.open = historyWasOpen;
+    const summary = document.createElement("summary");
+    summary.textContent = "Recent decisions";
+    const events = document.createElement("ol");
+    for (const event of mind.decisions.slice().reverse()) {
+      const item = document.createElement("li");
+      const label = document.createElement("strong");
+      label.textContent = event.choice;
+      const date = document.createElement("small");
+      date.textContent = `Year ${event.year}, day ${event.day} · ${event.topic}`;
+      const reason = document.createElement("div");
+      reason.textContent = event.reason;
+      item.append(label,date,reason);
+      events.append(item);
+    }
+    history.append(summary,events);
+    panel.append(history);
   }
 }
 
@@ -848,6 +870,7 @@ function applyTick(tickState, isInit) {
 
   if (world && state.season) {
     terrain.setSeason(state.season);
+    if (!isInit) terrain.updateWoodland(state.clearedWoodland);
   }
 
   let revealChanged = false;
@@ -868,7 +891,7 @@ function applyTick(tickState, isInit) {
   citizenCurr = state.citizens || [];
 
   transit.onTick(state);
-  wildlife.onTick(state.animals || []);
+  wildlife.onTick(state.animals || [], state.buildings || []);
 
   buildingsList = state.buildings || [];
   buildingsByTile = new Map();
@@ -1078,7 +1101,8 @@ function connect() {
         msg.state.buildings || [],
         msg.state.roads || [],
         msg.state.season || "Spring",
-        peekFog
+        peekFog,
+        msg.state.clearedWoodland
       );
       applyTick(msg.state, true);
       focusMainCity();

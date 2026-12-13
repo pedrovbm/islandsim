@@ -665,10 +665,9 @@ func (e *Engine) stepActiveWarLocked(
 		powB *= 1 + protection
 		if protection > 0 {
 			// Replace the state rather than mutating a perimeter already sent to readers.
-			wall.Fortification = &Fortification{
-				Condition: max(0, wall.Fortification.Condition-5-e.era*2),
-				Segments:  wall.Fortification.Segments,
-			}
+			state := *wall.Fortification
+			state.Condition = max(0, state.Condition-5-e.era*2)
+			wall.Fortification = &state
 		}
 		winner, loser := pa, pb
 		loserMems := memsB

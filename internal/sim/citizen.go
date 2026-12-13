@@ -99,6 +99,7 @@ const (
 	ActWorkshop
 	ActReconcile
 	ActAttack
+	ActHusbandry
 	ActionCount
 )
 
@@ -162,6 +163,8 @@ func (a Action) String() string {
 		return "Seeking reconciliation"
 	case ActAttack:
 		return "Fighting a rival"
+	case ActHusbandry:
+		return "Tending animals"
 	default:
 		return "Resting"
 	}
@@ -210,6 +213,10 @@ func inheritTraits(rng *rand.Rand, a, b Traits) Traits {
 }
 
 type Building struct {
+	Pen              *LivestockPen   `json:"pen,omitempty"`
+	Architecture     string          `json:"arch,omitempty"`
+	BuiltYear        int             `json:"builtYear,omitempty"`
+	RenovatedYear    int             `json:"renovatedYear,omitempty"`
 	ID               int             `json:"id"`
 	Kind             string          `json:"k"`
 	Level            int             `json:"lvl"`
@@ -226,6 +233,10 @@ type Building struct {
 	Trades           int             `json:"trades,omitempty"`
 	TradeVolume      float64         `json:"tradeVolume,omitempty"`
 	FoodReserve      float64         `json:"foodReserve,omitempty"`
+	PollinationGain  float64         `json:"pollinationGain,omitempty"`
+	InsectCropLoss   float64         `json:"insectCropLoss,omitempty"`
+	LastFarmWork     uint64          `json:"lastFarmWork,omitempty"`
+	Fallow           bool            `json:"fallow,omitempty"`
 	FarmCash         float64         `json:"farmCash,omitempty"`
 	Household        *HouseholdStock `json:"household,omitempty"`
 	Workshop         *WorkshopStock  `json:"workshop,omitempty"`
@@ -242,7 +253,7 @@ func (b *Building) Capacity() int {
 }
 
 func (b *Building) DisplayName() string {
-	return buildingDisplayName(b.Kind, b.Level)
+	return b.architecturalDisplayName()
 }
 
 type Citizen struct {
@@ -265,6 +276,7 @@ type Citizen struct {
 	BuildProject      BuildProject
 	ResearchTopic     string `json:"researchTopic,omitempty"`
 	ResearchReviewDay uint64 `json:"researchReviewDay,omitempty"`
+	LastStudyDay      uint64 `json:"lastStudyDay,omitempty"`
 	ReligionID        int    `json:"religionId,omitempty"`
 
 	GoalAction   Action
@@ -445,6 +457,7 @@ type SocietyContext struct {
 	PoliceCount      int
 	WorkingAdults    int
 	FarmerCount      int
+	ForagerCount     int
 }
 
 func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
@@ -608,7 +621,6 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 	}
 
 	scholarPull := 8 + c.Traits.Curiosity*48 + c.Traits.WorkEthic*10
-	scholarPull -= scarcityBoost * 0.6
 	if ctx.Demand.CampfireCount > 0 || ctx.Demand.UniversityCount > 0 || ctx.Demand.LabCount > 0 {
 		scholarPull += 8 + math.Min(12, float64(ctx.Demand.LabCount*4+ctx.Demand.UniversityCount*2))
 	}
@@ -620,8 +632,12 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 		explorerPull += (c.Genome.MobilityDrive - 0.5) * 24.0
 	}
 
+	// Existing food workers reduce the marginal demand for another forager.
+	foodWorkerShare := float64(ctx.ForagerCount+ctx.FarmerCount) / float64(max(1, ctx.WorkingAdults))
+	forageScarcity := scarcityBoost * (1 - 0.75*clamp((foodWorkerShare-0.45)/0.55, 0, 1))
+
 	scores := map[Profession]float64{
-		ProfForager:     24 + (1-c.Traits.Ambition)*14 + c.Traits.RiskTolerance*12 + scarcityBoost,
+		ProfForager:     24 + (1-c.Traits.Ambition)*14 + c.Traits.RiskTolerance*12 + forageScarcity,
 		ProfFarmer:      farmerPull,
 		ProfBuilder:     builderPull,
 		ProfTrader:      traderPull,
@@ -751,7 +767,7 @@ func (c *Citizen) DecideAction(
 				farm *= 0.78
 			}
 			if ctx.FoodPerCapita < 5 {
-				farm += (5-ctx.FoodPerCapita)*(3+c.Traits.Morality*3)
+				farm += (5 - ctx.FoodPerCapita) * (3 + c.Traits.Morality*3)
 			}
 			scores[ActFarm] = farm
 		} else {
@@ -965,6 +981,8 @@ func (c *Citizen) DecideAction(
 			c.Mind.Reason = "Responded to a personal grievance"
 		case ActWorkshop:
 			c.Mind.Reason = "Saw an opportunity to make or sell goods"
+		case ActHusbandry:
+			c.Mind.Reason = "The household animals could provide food and needed attention"
 		case ActRest, ActForage, ActFarm:
 			c.Mind.Reason = "Balanced energy and food supplies against other goals"
 		default:

@@ -77,7 +77,14 @@
       <div id="prof-breakdown"></div>
     </div>
 
-    <div class="drawer-body hidden" id="tab-wildlife"></div>
+    <div class="drawer-body hidden" id="tab-wildlife">
+      <div class="wildlife-filters">
+        <label>Species <select id="wildlife-species"><option value="">All species</option></select></label>
+        <label>Region <select id="wildlife-island"><option value="">All islands and seas</option><option value="0">Open sea</option></select></label>
+      </div>
+      <div id="wildlife-history" class="wildlife-history"><p>Loading population history…</p></div>
+      <div id="wildlife-census"></div>
+    </div>
 
     <div class="drawer-body hidden" id="tab-chronicle">
       <div class="filter-bar" id="chron-filters">

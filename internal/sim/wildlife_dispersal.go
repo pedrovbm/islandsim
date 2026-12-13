@@ -7,12 +7,13 @@ import (
 )
 
 type AnimalDispersal struct {
-	X    int      `json:"x"`
-	Y    int      `json:"y"`
-	Path [][2]int `json:"path,omitempty"`
+	X            int      `json:"x"`
+	Y            int      `json:"y"`
+	Path         [][2]int `json:"path,omitempty"`
+	OriginIsland int      `json:"originIsland,omitempty"`
 }
 
-func (e *Engine) stepAnimalDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal) bool {
+func (e *Engine) stepAnimalDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, walls *wildlifeBarriers) bool {
 	if kind.class != "bird" || a.DomesticGeneration > 0 {
 		return false
 	}
@@ -35,25 +36,48 @@ func (e *Engine) stepAnimalDispersalLocked(a *Animal, kind animalKind, grid map[
 		if mates > 0 && (neighbors < 10 || a.roll() > 0.18) {
 			return false
 		}
-		trip = e.findBirdHabitatLocked(a, kind, grid)
+		trip = e.findBirdHabitatLocked(a, kind, grid, walls)
 		if trip == nil {
 			return false
 		}
+		trip.OriginIsland = a.IslandID
 		a.Brain.Dispersal = trip
 	}
+	if wall := walls.at(trip.X, trip.Y); wall != nil {
+		destination := e.unfencedWildlifeSiteLocked(trip.X, trip.Y, wall.IslandID, walls)
+		if destination == nil {
+			return true
+		}
+		trip.X, trip.Y, trip.Path = destination.X, destination.Y, nil
+	}
 	a.Brain.Behavior = "Flying to another habitat"
-	a.X += max(-3, min(3, trip.X-a.X))
-	a.Y += max(-3, min(3, trip.Y-a.Y))
+	nx, ny := a.X+max(-3, min(3, trip.X-a.X)), a.Y+max(-3, min(3, trip.Y-a.Y))
+	if len(trip.Path) == 0 && !walls.separates(a.X, a.Y, nx, ny) && walls.at(nx, ny) == nil {
+		a.X, a.Y = nx, ny
+	} else {
+		if len(trip.Path) == 0 || walls.separates(a.X, a.Y, trip.Path[0][0], trip.Path[0][1]) ||
+			walls.at(trip.Path[0][0], trip.Path[0][1]) != nil {
+			trip.Path = e.wildlifePathLocked(a, trip.X, trip.Y, walls, true)
+		}
+		for count := 0; count < 3 && len(trip.Path) > 0; count++ {
+			next := trip.Path[0]
+			if walls.crossing(a.X, a.Y, next[0], next[1]) != nil || walls.at(next[0], next[1]) != nil {
+				break
+			}
+			a.X, a.Y, trip.Path = next[0], next[1], trip.Path[1:]
+		}
+	}
 	if tile := e.world.At(a.X, a.Y); tile != nil {
 		a.IslandID = tile.IslandID
 	}
 	if a.X == trip.X && a.Y == trip.Y {
+		e.recordWildlifeMoveLocked(a, trip.OriginIsland, a.IslandID)
 		a.Brain.Dispersal = nil
 	}
 	return true
 }
 
-func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal) *AnimalDispersal {
+func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, walls *wildlifeBarriers) *AnimalDispersal {
 	type patch struct {
 		tile  *world.Tile
 		score float64
@@ -61,7 +85,8 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 	patches := make(map[int]patch)
 	for i := range e.world.Tiles {
 		t := &e.world.Tiles[i]
-		if t.IslandID <= 0 || t.IslandID == a.IslandID || t.Biome != kind.habitat {
+		if t.IslandID <= 0 || t.IslandID == a.IslandID || t.Biome != kind.habitat || walls.at(t.X, t.Y) != nil ||
+			(kind.habitat == world.BiomeForest && e.wildlifeCoverLocked(t) < .45) {
 			continue
 		}
 		d := animalDistance(a.X, a.Y, t.X, t.Y)
@@ -70,7 +95,8 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 		}
 		score := float64(d)
 		for _, other := range grid[animalCell{t.IslandID, t.X / 8, t.Y / 8}] {
-			if other.Species == a.Species && other.Sex != a.Sex && !closeAnimalKin(a, other) {
+			if other.Species == a.Species && other.Sex != a.Sex && other.Brain.Health >= 55 &&
+				other.AgeDays >= kind.maturity && breedsTogether(a, other) && !closeAnimalKin(a, other) {
 				score -= 1700
 				break
 			}
@@ -92,9 +118,14 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 	return &AnimalDispersal{X: destination.X, Y: destination.Y}
 }
 
-// Wolves and foxes leave a crowded patch or search beyond their local family for a mate.
-func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, barriers map[int]*Building) bool {
-	if (a.Species != "wolf" && a.Species != "fox") || a.DomesticGeneration > 0 {
+// These wide-ranging animals can search past their local family for a mate.
+func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, barriers *wildlifeBarriers) bool {
+	switch a.Species {
+	case "wolf", "fox", "wildcat", "bear":
+	default:
+		return false
+	}
+	if a.DomesticGeneration > 0 {
 		return false
 	}
 	if a.Brain.Dispersal != nil && len(a.Brain.Dispersal.Path) == 0 {
@@ -119,7 +150,7 @@ func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[an
 		if nearMate || destination == nil {
 			return false
 		}
-		path := e.wildlifeLandPathLocked(a, destination.X, destination.Y, barriers)
+		path := e.wildlifePathLocked(a, destination.X, destination.Y, barriers, false)
 		if len(path) == 0 {
 			return false
 		}
@@ -137,12 +168,16 @@ func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[an
 	return true
 }
 
-func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers map[int]*Building) [][2]int {
+func (e *Engine) wildlifePathLocked(a *Animal, gx, gy int, barriers *wildlifeBarriers, flying bool) [][2]int {
 	type tilepoint = [2]int
 	start, goal := tilepoint{a.X, a.Y}, tilepoint{gx, gy}
 	queue := []tilepoint{start}
 	from := map[tilepoint]tilepoint{start: start}
-	for i := 0; i < len(queue) && i < 4200; i++ {
+	limit := 4200
+	if flying {
+		limit = len(e.world.Tiles)
+	}
+	for i := 0; i < len(queue) && i < limit; i++ {
 		at := queue[i]
 		if at == goal {
 			var path []tilepoint
@@ -159,11 +194,11 @@ func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers map[int]
 				continue
 			}
 			tile := e.world.At(next[0], next[1])
-			if tile == nil || tile.IslandID != a.IslandID || !e.world.IsWalkable(next[0], next[1]) {
+			if tile == nil || barriers.at(next[0], next[1]) != nil || barriers.crossing(at[0], at[1], next[0], next[1]) != nil {
 				continue
 			}
 			key := tile.Y*e.world.Width + tile.X
-			if e.buildingByTile[key] != nil || barriers[key] != nil {
+			if !flying && (tile.IslandID != a.IslandID || !e.world.IsWalkable(next[0], next[1]) || e.buildingByTile[key] != nil) {
 				continue
 			}
 			from[next] = at
@@ -171,4 +206,55 @@ func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers map[int]
 		}
 	}
 	return nil
+}
+
+func (e *Engine) stepCodMigrationLocked(a *Animal, grid map[animalCell][]*Animal) bool {
+	if a.Species != "cod" {
+		return false
+	}
+	if a.Brain.Dispersal == nil {
+		if a.AgeDays < kindForAnimal("cod").maturity || a.Brain.Satiety < 42 ||
+			(e.tick+uint64(a.ID))%126 != 0 {
+			return false
+		}
+		var destination *Animal
+		best, localMates := 56*56+1, 0
+		nearbyAnimals(grid, a, 56, func(other *Animal, distance int) {
+			if other.Species != "cod" || other.Sex == a.Sex || closeAnimalKin(a, other) ||
+				other.AgeDays < kindForAnimal("cod").maturity || other.Brain.Dispersal != nil {
+				return
+			}
+			if distance < 14*14 {
+				localMates++
+			} else if distance < best && e.world.IsWater(other.X, other.Y) {
+				destination, best = other, distance
+			}
+		})
+		if localMates > 0 || destination == nil {
+			return false
+		}
+		path := e.world.FindSeaPath(a.X, a.Y, destination.X, destination.Y)
+		if len(path) < 2 || len(path) > 73 {
+			return false
+		}
+		a.Brain.Dispersal = &AnimalDispersal{X: destination.X, Y: destination.Y, OriginIsland: e.wildlifeIslandLocked(a), Path: path[1:]}
+	}
+	trip := a.Brain.Dispersal
+	a.Brain.Behavior = "Migrating between shoals"
+	for range 2 {
+		if len(trip.Path) == 0 {
+			a.Brain.Dispersal = nil
+			e.recordWildlifeMoveLocked(a, trip.OriginIsland, e.wildlifeIslandLocked(a))
+			break
+		}
+		next := trip.Path[0]
+		tile := e.world.At(next[0], next[1])
+		if tile == nil || !e.world.IsWater(tile.X, tile.Y) {
+			a.Brain.Dispersal = nil
+			break
+		}
+		a.X, a.Y, a.IslandID = tile.X, tile.Y, tile.IslandID
+		trip.Path = trip.Path[1:]
+	}
+	return true
 }

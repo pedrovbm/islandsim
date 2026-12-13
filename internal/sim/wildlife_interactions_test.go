@@ -1,17 +1,22 @@
 package sim
 
-import "testing"
+import (
+	"testing"
+
+	"islandsim/internal/world"
+)
 
 func TestWildlifeStreamsOnlyNearLivingCitizens(t *testing.T) {
 	e := NewEngine(42)
 	c := e.citizens[0]
 	e.citizens = []*Citizen{c}
 	c.X, c.Y = 30, 30
-	near := e.newAnimalLocked(kindForAnimal("fox"), 36, 32, 1)
+	near := e.newAnimalLocked(kindForAnimal("fox"), 35, 32, 1)
 	far := e.newAnimalLocked(kindForAnimal("hawk"), 65, 65, 1)
 	e.world.At(near.X, near.Y).Discovered = true
 	e.world.At(far.X, far.Y).Discovered = true
 	e.animals = []*Animal{near, far}
+	e.insectPatches = nil
 
 	visible := e.visibleWildlifeLocked()
 	if len(visible) != 1 || visible[0].ID != near.ID {
@@ -102,15 +107,119 @@ func TestSettlementFenceBlocksWildGroundAnimals(t *testing.T) {
 		t.Fatal("test requires walkable ground on both sides of the fence")
 	}
 	barrier := &Building{Kind: "fortification", Level: 1, IslandID: 1,
-		Fortification: &Fortification{Condition: 100, Segments: []BoundarySegment{{X: nx, Y: y}}}}
+		Fortification: &Fortification{Condition: 100, Edges: true, Segments: []BoundarySegment{{X: x, Y: y}}}}
 	e.buildings = append(e.buildings, barrier)
+	for _, rx := range []int{x, nx} {
+		e.roadByTile[y*e.world.Width+rx] = &Road{X: rx, Y: y, IslandID: 1}
+	}
 	e.moveAnimalWithBarriersLocked(a, nx, y, e.wildlifeSettlementsLocked().barriers)
 	if a.X != x {
-		t.Fatal("the wolf crossed an intact fence")
+		t.Fatal("the wolf crossed an intact gate along the road")
+	}
+	tile := e.world.At(nx, y+1)
+	tile.Biome, tile.IslandID = world.BiomePlains, 1
+	e.moveAnimalWithBarriersLocked(a, nx, y+1, e.wildlifeSettlementsLocked().barriers)
+	if a.X == nx {
+		t.Fatal("the wolf crossed a fence post diagonally")
+	}
+	a.X, a.Y = x, y
+	a.AgeDays, a.Brain.Satiety = 800, 15
+	c := e.citizens[0]
+	c.X, c.Y = float64(nx), float64(y)
+	e.citizens = []*Citizen{c}
+	if e.seekHumanPreyLocked(a, e.wildlifeSettlementsLocked()) {
+		t.Fatal("the wolf attacked a citizen through the gate")
+	}
+	e.tick = 100
+	for range 30 {
+		boar := e.newAnimalLocked(kindForAnimal("boar"), x, y, 1)
+		boar.AgeDays, boar.Brain.Satiety = 500, 25
+		e.moveAnimalWithBarriersLocked(boar, nx, y, e.wildlifeSettlementsLocked().barriers)
+		if boar.X != x {
+			t.Fatal("a boar crossed the timber gate")
+		}
+	}
+	if barrier.Fortification.Condition != 98 {
+		t.Fatal("the same day's boar collisions caused repeated structural damage")
 	}
 	barrier.Fortification.Condition = 0
 	e.moveAnimalWithBarriersLocked(a, nx, y, e.wildlifeSettlementsLocked().barriers)
 	if a.X != nx {
 		t.Fatal("a destroyed fence kept blocking wildlife")
+	}
+}
+
+func TestSettlementEnclosureClearsWildlifeAndProtectsTameAnimals(t *testing.T) {
+	e := NewEngine(42)
+	x, y := e.spawnX, e.spawnY
+	for dy := -6; dy <= 6; dy++ {
+		for dx := -6; dx <= 6; dx++ {
+			tile := e.world.At(x+dx, y+dy)
+			tile.Biome, tile.IslandID = world.BiomePlains, 1
+		}
+	}
+	wall := e.createBuildingLocked("fortification", 1, x, y, 1)
+	wall.Fortification = &Fortification{Condition: 100, Edges: true, Segments: e.perimeterEdgesLocked(x, y, 3)}
+	c := e.citizens[0]
+	tame := e.newAnimalLocked(kindForAnimal("chicken"), x-3, y, 1)
+	tame.OwnerID = c.ID
+	rabbit := e.newAnimalLocked(kindForAnimal("rabbit"), x, y+1, 1)
+	bird := e.newAnimalLocked(kindForAnimal("junglefowl"), x-4, y, 1)
+	fox := e.newAnimalLocked(kindForAnimal("fox"), x-4, y, 1)
+	e.animals = []*Animal{tame, rabbit, bird, fox}
+	walls := e.wildlifeBarriersLocked()
+	e.clearFencedWildlifeLocked(walls)
+	if walls.at(rabbit.X, rabbit.Y) != nil || rabbit.Brain.Health <= 0 ||
+		walls.at(tame.X, tame.Y) == nil || tame.OwnerID != c.ID {
+		t.Fatal("clearing a new fence should drive wild animals outside and keep tame animals inside")
+	}
+	e.moveAnimalWithBarriersLocked(bird, x-3, y, walls)
+	if bird.X != x-4 {
+		t.Fatal("a wild junglefowl crossed the fence")
+	}
+	if e.seekPreyLocked(fox, wildlifeGrid([]*Animal{tame, fox}), walls) {
+		t.Fatal("the fox targeted a tame animal through the fence")
+	}
+	wall.Fortification.Condition = 0
+	if !e.seekPreyLocked(fox, wildlifeGrid([]*Animal{tame, fox}), walls) {
+		t.Fatal("an unprotected tame animal should be available as prey")
+	}
+	wall.Fortification.Condition = 100
+	rabbit.X, rabbit.Y = x, y+1
+	snapshot, err := e.ExportSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := NewEngine(7)
+	if err := restored.ImportSnapshot(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	restoredWalls := restored.wildlifeBarriersLocked()
+	for _, animal := range restored.animals {
+		if animal.OwnerID == 0 && restoredWalls.at(animal.X, animal.Y) != nil {
+			t.Fatal("restore left wild animals inside an active fence")
+		}
+	}
+}
+
+func TestMigratingBirdFliesAroundSettlementFence(t *testing.T) {
+	e := NewEngine(42)
+	x, y := e.spawnX, e.spawnY
+	wall := e.createBuildingLocked("fortification", 1, x, y, 1)
+	wall.Fortification = &Fortification{Condition: 100, Edges: true, Segments: e.perimeterEdgesLocked(x, y, 3)}
+	bird := e.newAnimalLocked(kindForAnimal("hawk"), x-6, y, 1)
+	bird.Brain.Dispersal = &AnimalDispersal{X: x + 6, Y: y, OriginIsland: 1}
+	walls := e.wildlifeBarriersLocked()
+	for range 30 {
+		if bird.Brain.Dispersal == nil {
+			break
+		}
+		e.stepAnimalDispersalLocked(bird, kindForAnimal(bird.Species), nil, walls)
+		if walls.at(bird.X, bird.Y) != nil {
+			t.Fatal("the migrating bird entered the enclosure")
+		}
+	}
+	if bird.Brain.Dispersal != nil || bird.X != x+6 || bird.Y != y {
+		t.Fatal("the migrating bird failed to reach its destination around the fence")
 	}
 }

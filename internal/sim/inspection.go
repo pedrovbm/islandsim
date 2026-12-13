@@ -59,6 +59,42 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 		detail.Details = append(detail.Details, DetailRow{label, value})
 	}
 	count := func(label string, value int) { text(label, strconv.Itoa(value)) }
+	if earlyCivicBuilding(b.Kind) || b.Kind == "hut" && b.Level <= 2 || b.Kind == "farm" && b.Level == 3 {
+		architecture := b.architectureName()
+		if b.Kind == "farm" && b.Architecture == "" {
+			architecture = "Traditional estate"
+		}
+		text("Architecture", architecture)
+	}
+	if b.BuiltYear > 0 {
+		count("Built in year", b.BuiltYear)
+	}
+	if b.RenovatedYear > 0 {
+		count("Last renovated", b.RenovatedYear)
+	}
+	if _, tech, name := e.renovationTechniqueLocked(b); tech != "" {
+		if e.knowsPracticeLocked(b.IslandID, tech) {
+			text("Next renovation", name+" available locally. Residents can choose to gather materials and renovate.")
+		} else {
+			text("Next renovation", "Requires local knowledge of "+name)
+		}
+	}
+	if b.Kind == "windmill" {
+		text("Purpose", "Mills food harvested on nearby farms")
+	}
+	if pen := b.Pen; pen != nil {
+		animals := 0
+		for _, a := range e.ownedWildlife[pen.OwnerID] {
+			if a.PenID == b.ID && insidePen(b, a.X, a.Y) && a.IslandID == b.IslandID && !a.Traveling && a.Brain.Health > 0 {
+				animals++
+			}
+		}
+		text("Keeper", e.namesByID[pen.OwnerID])
+		count("Animals inside", animals)
+		text("Stored fodder", fmt.Sprintf("%.1f", pen.Fodder))
+		count("Milk collected", pen.Milk)
+		count("Animals butchered", pen.Culls)
+	}
 	var present int
 	var students, teaching, assignedStudents, assignedTeachers int
 	var officers, jailed int
@@ -106,7 +142,21 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 
 	switch b.Kind {
 	case "hut", "arcology":
+		if b.Household != nil && b.Household.EggsCollected > 0 {
+			count("Eggs collected", b.Household.EggsCollected)
+		}
 		count("Residents", len(b.Occupants))
+		fowl := 0
+		for _, resident := range b.Occupants {
+			for _, a := range e.ownedWildlife[resident] {
+				if a.IslandID == b.IslandID && isFowl(a) && a.Brain.Health > 0 && !a.Traveling {
+					fowl++
+				}
+			}
+		}
+		if fowl > 0 {
+			count("Household fowl", fowl)
+		}
 		count("Vacant beds", max(0, b.Capacity()-len(b.Occupants)))
 		if b.Household != nil {
 			text("Household pantry", fmt.Sprintf("%.1f food", b.Household.Food))
@@ -149,6 +199,17 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 			text("Condition", fmt.Sprintf("%d%%", b.Fortification.Condition))
 			count("Perimeter segments", len(b.Fortification.Segments))
 			text("Protection from raids", fmt.Sprintf("%.0f%%", 100*e.settlementProtectionLocked(b)))
+			if b.Level < 3 {
+				requires := "Stone Masonry"
+				if b.Level == 2 {
+					requires = "Engineering and Civic Law"
+				}
+				if e.fortificationLevelLocked(b.IslandID) > b.Level {
+					text("Next upgrade", "Locally known. A settlement threat can make the upgrade worth building.")
+				} else {
+					text("Next upgrade", "Requires local knowledge of "+requires)
+				}
+			}
 		}
 	case "graveyard":
 		count("Burials", b.Burials)
@@ -159,6 +220,9 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 		text("Waste waiting on island", fmt.Sprintf("%.1f units", e.wasteByIsland[b.IslandID]))
 		text("Daily disposal capacity", fmt.Sprintf("%.0f units", wasteYardDailyCapacity))
 	case "farm":
+		if b.Fallow && b.Level < 4 {
+			text("Land use", "Fallow field with returning wild plants")
+		}
 		if b.CropFence > 0 && b.Level < 4 {
 			text("Crop fence", fmt.Sprintf("%d%% condition", b.CropFence))
 		}
@@ -166,6 +230,12 @@ func (e *Engine) BuildingDetail(id int) (BuildingDetail, bool) {
 			text("Crops eaten by wildlife", fmt.Sprintf("%.1f units", b.CropLoss))
 		}
 		text("Food reserve", fmt.Sprintf("%.1f units", b.FoodReserve))
+		if b.PollinationGain > 0 {
+			text("Crops gained from pollination", fmt.Sprintf("%.1f units", b.PollinationGain))
+		}
+		if b.InsectCropLoss > 0 {
+			text("Crops lost to insects", fmt.Sprintf("%.1f units", b.InsectCropLoss))
+		}
 		count("Meals sold", b.Trades)
 	case "market", "guild_hall", "mall":
 		count("Completed trades", b.Trades)

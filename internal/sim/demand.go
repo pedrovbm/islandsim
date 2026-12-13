@@ -43,9 +43,14 @@ const (
 	ProjectGraveyard
 	ProjectFortification
 	ProjectWildlifeProtection
+	ProjectWindmill
+	ProjectRenovate
 )
 
 type IslandDemand struct {
+	WindmillCount    int `json:"windmills"`
+	WindmillNeed     int `json:"windmillNeed"`
+	RenovationNeed   int `json:"renovationNeed"`
 	IslandID         int `json:"islandId"`
 	Population       int `json:"pop"`
 	Homeless         int `json:"homeless"`
@@ -157,7 +162,7 @@ func (d IslandDemand) CivicNeedsTotal() int {
 		d.MallNeed + d.StadiumNeed + d.AirportNeed + d.FactoryNeed +
 		d.PowerNeed + d.FusionNeed + d.OfficeNeed + d.ArcologyNeed +
 		d.SpaceportNeed + d.ParkNeed + d.MarketNeed + d.DockNeed +
-		d.OilRigNeed + d.GasStationNeed + d.WasteYardNeed + d.GraveyardNeed + d.FortificationNeed + d.WildlifeProtectionNeed
+		d.OilRigNeed + d.GasStationNeed + d.WasteYardNeed + d.GraveyardNeed + d.FortificationNeed + d.WildlifeProtectionNeed + d.WindmillNeed + d.RenovationNeed
 }
 
 func (d IslandDemand) ConstructionDemand() float64 {
@@ -218,7 +223,6 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 		}
 	}
 
-	maxFarmLvl := e.maxFarmLevelLocked()
 	totalBuildingsByIsland := make(map[int]int)
 
 	for _, b := range e.buildings {
@@ -235,7 +239,12 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 			d.VacantHomes++
 		}
 
+		if e.renovationAvailableLocked(b) {
+			d.RenovationNeed++
+		}
 		switch b.Kind {
+		case "windmill":
+			d.WindmillCount++
 		case "hut":
 			if b.OnFire {
 				continue
@@ -265,7 +274,7 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 			if !b.OnFire {
 				foodStockSum[b.IslandID] += b.FoodReserve
 			}
-			if b.Level < maxFarmLvl {
+			if b.Level < e.maxFarmLevelLocked(b.IslandID) {
 				d.UpgradeableFarms++
 			}
 		case "campfire":
@@ -334,30 +343,33 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 		}
 	}
 
-	hasDomestication := e.hasTechLocked("domestication")
-	hasSailing := e.hasTechLocked("sailing")
-	hasCurrency := e.hasTechLocked("currency")
-	hasWriting := e.hasTechLocked("writing")
-	hasMetallurgy := e.hasTechLocked("metallurgy")
-	hasCivicLaw := e.hasTechLocked("civic_law")
-	hasScholarship := e.hasTechLocked("scholarship")
-	hasMedicine := e.hasTechLocked("medicine")
-	hasFireTech := e.hasTechLocked("sanitation_fire")
-	hasSteam := e.hasTechLocked("steam_power")
-	hasElectricity := e.hasTechLocked("electricity")
-	hasMassCulture := e.hasTechLocked("mass_culture")
-	hasComputing := e.hasTechLocked("computing")
-	hasAviation := e.hasTechLocked("aviation")
-	hasFusion := e.hasTechLocked("fusion_power")
-	hasArcology := e.hasTechLocked("arcology")
-	hasOrbital := e.hasTechLocked("orbital_launch")
-	hasOil := e.hasTechLocked("oil_drilling")
-	hasCombustion := e.hasTechLocked("combustion")
-	hasSkyscrapers := e.hasTechLocked("steel_framing")
-
 	result := make(map[int]IslandDemand, len(demands))
 
 	for id, d := range demands {
+		maxFarmLvl := e.maxFarmLevelLocked(id)
+		hasDomestication := e.knowsPracticeLocked(id, "domestication")
+		hasSailing := e.knowsPracticeLocked(id, "sailing")
+		hasCurrency := e.knowsPracticeLocked(id, "currency")
+		hasWriting := e.knowsPracticeLocked(id, "writing")
+		hasMetallurgy := e.knowsPracticeLocked(id, "metallurgy")
+		hasCivicLaw := e.knowsPracticeLocked(id, "civic_law")
+		hasScholarship := e.knowsPracticeLocked(id, "scholarship")
+		hasMedicine := e.knowsPracticeLocked(id, "medicine")
+		hasFireTech := e.knowsPracticeLocked(id, "sanitation_fire")
+		hasSteam := e.knowsPracticeLocked(id, "steam_power")
+		hasElectricity := e.knowsPracticeLocked(id, "electricity")
+		hasMassCulture := e.knowsPracticeLocked(id, "mass_culture")
+		hasComputing := e.knowsPracticeLocked(id, "computing")
+		hasAviation := e.knowsPracticeLocked(id, "aviation")
+		hasFusion := e.knowsPracticeLocked(id, "fusion_power")
+		hasArcology := e.knowsPracticeLocked(id, "arcology")
+		hasOrbital := e.knowsPracticeLocked(id, "orbital_launch")
+		hasOil := e.knowsPracticeLocked(id, "oil_drilling")
+		hasCombustion := e.knowsPracticeLocked(id, "combustion")
+		hasSkyscrapers := e.knowsPracticeLocked(id, "steel_framing")
+		if d.FarmCount >= 2 && d.WindmillCount == 0 && e.knowsPracticeLocked(id, "engineering") {
+			d.WindmillNeed = 1
+		}
 		if d.Population == 0 {
 			result[id] = *d
 			continue
@@ -405,9 +417,9 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 				desired = 1
 			}
 			if e.exposedSettlementLocked(id) {
-				desired = e.fortificationLevelLocked()
+				desired = e.fortificationLevelLocked(id)
 			}
-			if desired > 0 && (d.FortificationLevel < desired || d.FortificationCondition < 65) {
+			if d.FortificationLevel < desired || (d.FortificationLevel > 0 && d.FortificationCondition < 65) {
 				d.FortificationNeed = 1
 			}
 			if d.WasteBacklog >= 12 {
@@ -514,7 +526,7 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 						d.PoliceNeed = target - d.PoliceCount
 					}
 				}
-				if (hasFireTech && totalBuildingsByIsland[id] >= 6) || (e.hasTechLocked("masonry") && d.ActiveFires > 0) {
+				if (hasFireTech && totalBuildingsByIsland[id] >= 6) || (e.knowsPracticeLocked(id, "masonry") && d.ActiveFires > 0) {
 					target := 1 + totalBuildingsByIsland[id]/36
 					if d.FireStationCount < target {
 						d.FireStationNeed = target - d.FireStationCount

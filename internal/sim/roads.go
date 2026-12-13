@@ -35,12 +35,13 @@ const (
 )
 
 type Road struct {
-	X        int   `json:"x"`
-	Y        int   `json:"y"`
-	Level    uint8 `json:"l"`
-	Tier     uint8 `json:"t,omitempty"`
-	Bridge   bool  `json:"br,omitempty"`
-	IslandID int   `json:"i"`
+	X           int   `json:"x"`
+	Y           int   `json:"y"`
+	Level       uint8 `json:"l"`
+	Tier        uint8 `json:"t,omitempty"`
+	Bridge      bool  `json:"br,omitempty"`
+	StoneBridge bool  `json:"sb,omitempty"`
+	IslandID    int   `json:"i"`
 }
 
 type Vehicle struct {
@@ -151,7 +152,7 @@ func (e *Engine) canPlaceRoadLocked(x, y, islandID int) bool {
 	if !e.world.IsBuildable(x, y) && t.Biome != world.BiomeRiver {
 		return false
 	}
-	if _, hasBld := e.buildingByTile[y*e.world.Width+x]; hasBld {
+	if _, hasBld := e.buildingByTile[y*e.world.Width+x]; hasBld || e.inLivestockPenLocked(x, y, islandID) {
 		return false
 	}
 	return true
@@ -682,9 +683,13 @@ func (e *Engine) handlePendingBridgeLocked(c *Citizen) {
 	for _, pt := range connectPath {
 		e.addRoadTileLocked(pt[0], pt[1], c.IslandID)
 	}
+	stoneBridge := e.knowsPracticeLocked(c.IslandID, "engineering") && e.knowsPracticeLocked(c.IslandID, "masonry") && c.StoneStock >= 8
 	built := 0
 	for _, pt := range chosen {
 		if e.addRoadTileLocked(pt[0], pt[1], c.IslandID) {
+			if road := e.roadByTile[pt[1]*e.world.Width+pt[0]]; stoneBridge && road.Bridge {
+				road.StoneBridge = true
+			}
 			built++
 		}
 	}
@@ -693,6 +698,9 @@ func (e *Engine) handlePendingBridgeLocked(c *Citizen) {
 		return
 	}
 
+	if stoneBridge {
+		c.StoneStock -= 8
+	}
 	e.dayGDP += 22
 	e.recordResearchEvidenceLocked(c, "build", 0.35)
 	c.AddLog(e.year, fmt.Sprintf("Built a bridge across the river at (%d,%d)", bx, by))

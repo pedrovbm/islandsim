@@ -20,24 +20,30 @@ type Relationship struct {
 // CitizenMind contains private model weights and experience. Each citizen starts with
 // a new model. Relatives can inherit traits or learn skills without inheriting weights.
 type CitizenMind struct {
-	Random        uint64                           `json:"random"`
-	Input         [mindHidden][mindInputs]float32  `json:"input"`
-	Output        [mindChoices][mindHidden]float32 `json:"output"`
-	Experiences   uint32                           `json:"experiences"`
-	Relationships map[int]Relationship             `json:"relationships,omitempty"`
-	LastChoice    string                           `json:"lastChoice,omitempty"`
-	Alternative   string                           `json:"alternative,omitempty"`
-	Reason        string                           `json:"reason,omitempty"`
-	Plan          string                           `json:"plan,omitempty"`
-	PlanUntil     uint64                           `json:"planUntil,omitempty"`
-	InviteFrom    int                              `json:"inviteFrom,omitempty"`
-	InviteUntil   uint64                           `json:"inviteUntil,omitempty"`
-	VoyageUntil   uint64                           `json:"voyageUntil,omitempty"`
-	DepartX       int                              `json:"departX,omitempty"`
-	DepartY       int                              `json:"departY,omitempty"`
-	ConflictUntil uint64                           `json:"conflictUntil,omitempty"`
-	MentorID      int                              `json:"mentorId,omitempty"`
-	Skills        [3]float32                       `json:"skills"` // craft, trade, and study
+	PenUntil              uint64                           `json:"penUntil,omitempty"`
+	VoyageDestination     int                              `json:"voyageDestination,omitempty"`
+	Random                uint64                           `json:"random"`
+	Input                 [mindHidden][mindInputs]float32  `json:"input"`
+	Output                [mindChoices][mindHidden]float32 `json:"output"`
+	Experiences           uint32                           `json:"experiences"`
+	Relationships         map[int]Relationship             `json:"relationships,omitempty"`
+	Decisions             []DecisionEvent                  `json:"decisions,omitempty"`
+	TameFocusID           int                              `json:"tameFocusId,omitempty"`
+	TameFocusUntil        uint64                           `json:"tameFocusUntil,omitempty"`
+	LastHusbandryDecision uint64                           `json:"lastHusbandryDecision,omitempty"`
+	LastChoice            string                           `json:"lastChoice,omitempty"`
+	Alternative           string                           `json:"alternative,omitempty"`
+	Reason                string                           `json:"reason,omitempty"`
+	Plan                  string                           `json:"plan,omitempty"`
+	PlanUntil             uint64                           `json:"planUntil,omitempty"`
+	InviteFrom            int                              `json:"inviteFrom,omitempty"`
+	InviteUntil           uint64                           `json:"inviteUntil,omitempty"`
+	VoyageUntil           uint64                           `json:"voyageUntil,omitempty"`
+	DepartX               int                              `json:"departX,omitempty"`
+	DepartY               int                              `json:"departY,omitempty"`
+	ConflictUntil         uint64                           `json:"conflictUntil,omitempty"`
+	MentorID              int                              `json:"mentorId,omitempty"`
+	Skills                [3]float32                       `json:"skills"` // craft, trade, and study
 }
 
 func newCitizenMind(seed int64, id int) *CitizenMind {
@@ -159,15 +165,16 @@ type SocialTie struct {
 }
 
 type MindDetail struct {
-	Plan        string      `json:"plan,omitempty"`
-	Choice      string      `json:"choice,omitempty"`
-	Alternative string      `json:"alternative,omitempty"`
-	Reason      string      `json:"reason,omitempty"`
-	Experiences uint32      `json:"experiences"`
-	Mentor      string      `json:"mentor,omitempty"`
-	Friends     []SocialTie `json:"friends,omitempty"`
-	Rivals      []SocialTie `json:"rivals,omitempty"`
-	Skills      [3]int      `json:"skills"`
+	Decisions   []DecisionEvent `json:"decisions,omitempty"`
+	Plan        string          `json:"plan,omitempty"`
+	Choice      string          `json:"choice,omitempty"`
+	Alternative string          `json:"alternative,omitempty"`
+	Reason      string          `json:"reason,omitempty"`
+	Experiences uint32          `json:"experiences"`
+	Mentor      string          `json:"mentor,omitempty"`
+	Friends     []SocialTie     `json:"friends,omitempty"`
+	Rivals      []SocialTie     `json:"rivals,omitempty"`
+	Skills      [3]int          `json:"skills"`
 }
 
 func (e *Engine) mindDetailLocked(c *Citizen) *MindDetail {
@@ -176,7 +183,7 @@ func (e *Engine) mindDetailLocked(c *Citizen) *MindDetail {
 		return nil
 	}
 	out := &MindDetail{Plan: m.Plan, Choice: m.LastChoice, Alternative: m.Alternative,
-		Reason: m.Reason, Experiences: m.Experiences}
+		Reason: m.Reason, Experiences: m.Experiences, Decisions: append([]DecisionEvent(nil), m.Decisions...)}
 	if mentor := e.citizenByID[m.MentorID]; mentor != nil {
 		out.Mentor = mentor.FullName()
 	}
