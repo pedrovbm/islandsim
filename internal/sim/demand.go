@@ -407,7 +407,7 @@ func (e *Engine) computeIslandDemandsLocked() map[int]IslandDemand {
 			if e.exposedSettlementLocked(id) {
 				desired = e.fortificationLevelLocked()
 			}
-			if desired > 0 && (d.FortificationLevel < desired || d.FortificationCondition < 65) {
+			if d.FortificationLevel < desired || (d.FortificationLevel > 0 && d.FortificationCondition < 65) {
 				d.FortificationNeed = 1
 			}
 			if d.WasteBacklog >= 12 {

@@ -9,12 +9,12 @@ type AnimalCourtship struct {
 }
 
 // Animals retain a short-lived cue about a nearby mate or spawning ground.
-func (e *Engine) planAnimalCourtshipLocked(a *Animal, x, y int, barriers map[int]*Building) {
+func (e *Engine) planAnimalCourtshipLocked(a *Animal, x, y int, barriers wildlifeBarriers) {
 	a.Brain.Courtship = &AnimalCourtship{X: x, Y: y, Until: e.tick + 7}
 	e.continueAnimalCourtshipLocked(a, barriers)
 }
 
-func (e *Engine) continueAnimalCourtshipLocked(a *Animal, barriers map[int]*Building) bool {
+func (e *Engine) continueAnimalCourtshipLocked(a *Animal, barriers wildlifeBarriers) bool {
 	plan := a.Brain.Courtship
 	if plan == nil {
 		return false
@@ -34,7 +34,7 @@ func (e *Engine) continueAnimalCourtshipLocked(a *Animal, barriers map[int]*Buil
 	return true
 }
 
-func (e *Engine) seekCodNurseryLocked(a *Animal, barriers map[int]*Building) {
+func (e *Engine) seekCodNurseryLocked(a *Animal, barriers wildlifeBarriers) {
 	bestX, bestY, distance := 0, 0, 17
 	for y := a.Y - 4; y <= a.Y+4; y++ {
 		for x := a.X - 4; x <= a.X+4; x++ {

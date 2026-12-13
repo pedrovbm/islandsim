@@ -350,24 +350,41 @@ export function createBuildingSystem(THREE, scene, texLib) {
         const height = [0, 0.25, 0.43, 0.65][level];
         const foundation = Math.max(waterY + 0.02, terrain.heightAt(b.x, b.y));
         for (const segment of b.visiblePerimeter) {
+          const { x, y, across, gate, bridge } = segment;
+          const centerX = x + (across ? 0 : 0.5);
+          const centerY = y + (across ? 0.5 : 0);
+          const floor = waterY + (bridge ? 0.065 : 0.02);
+          const start = Math.max(floor, terrain.heightAt(centerX - (across ? 0.5 : 0), centerY - (across ? 0 : 0.5)));
+          const end = Math.max(floor, terrain.heightAt(centerX + (across ? 0.5 : 0), centerY + (across ? 0 : 0.5)));
+          const rise = end - start;
+          const length = Math.hypot(1, rise) + 0.03;
+          const slope = Math.atan(rise);
           const section = new THREE.Group();
-          const land = Math.max(waterY + 0.02, terrain.heightAt(segment.x, segment.y));
-          section.position.set(segment.x - b.x, land - foundation, segment.y - b.y);
-          section.rotation.y = segment.across ? 0 : Math.PI / 2;
+          section.name = gate ? "wildlife-gate" : "perimeter-section";
+          section.position.set(centerX - b.x, (start + end) / 2 - foundation, centerY - b.y);
+          section.rotation.y = across ? 0 : -Math.PI / 2;
           g.add(section);
-          if (level === 1) {
-            for (const position of [-0.43, 0.0, 0.43]) {
-              addPart(section, unitBox, wood, position, 0.11, 0, 0.09, 0.34, 0.09);
-            }
-            for (const y of [0.10, 0.22]) {
-              addPart(section, unitBox, wood, 0, y, 0, 1.02, 0.055, 0.055);
+
+          for (const position of [-0.5, 0.5]) {
+            const base = rise * position;
+            const postWidth = level === 1 ? 0.09 : 0.21;
+            addPart(section, unitBox, wall, position, base + height / 2 - 0.04, 0, postWidth, height + 0.20, postWidth);
+          }
+
+          if (gate) {
+            addPart(section, unitBox, wood, 0, height / 2 - 0.01, 0, length, height + 0.01, 0.08, 0, 0, slope);
+            addPart(section, unitBox, cap, 0, height * 0.55, 0.06, 0.045, height, 0.035);
+            addPart(section, unitBox, cap, 0, height * 0.52, 0.08, 0.16, 0.035, 0.04);
+          } else if (level === 1) {
+            for (const rail of [0.10, 0.22]) {
+              addPart(section, unitBox, wood, 0, rail, 0, length, 0.055, 0.055, 0, 0, slope);
             }
           } else {
-            addPart(section, unitBox, wall, 0, height / 2 - 0.04, 0, 1.02, height + 0.18, 0.18);
-            addPart(section, unitBox, cap, 0, height + 0.03, 0, 1.02, 0.08, 0.23);
+            addPart(section, unitBox, wall, 0, height / 2 - 0.04, 0, length, height + 0.18, 0.18, 0, 0, slope);
+            addPart(section, unitBox, cap, 0, height + 0.03, 0, length, 0.08, 0.23, 0, 0, slope);
             if (level === 3) {
               for (const position of [-0.35, 0, 0.35]) {
-                addPart(section, unitBox, cap, position, height + 0.12, 0, 0.15, 0.16, 0.23);
+                addPart(section, unitBox, cap, position, height + 0.12 + rise * position, 0, 0.15, 0.16, 0.23);
               }
             }
           }
@@ -928,7 +945,6 @@ export function createBuildingSystem(THREE, scene, texLib) {
     sync(buildingsList, world, roadsByTile, terrain, peekFog, waterY = 0.08) {
       if (!world) return;
       const seen = new Set();
-      const sites = new Set(buildingsList.map(b => b.y * world.width + b.x));
 
       for (let i = 0; i < buildingsList.length; i++) {
         const b = buildingsList[i];
@@ -936,11 +952,20 @@ export function createBuildingSystem(THREE, scene, texLib) {
         const vis = Boolean(tile && (tile.d || peekFog));
         seen.add(b.id);
 
-        const visiblePerimeter = b.fortification?.segments?.filter(s => {
-          const tile = s.y * world.width + s.x;
-          return !sites.has(tile) && !roadsByTile.has(tile);
-        }) || [];
-        const perimeter = visiblePerimeter.map(s => `${s.x},${s.y},${s.across}`).join(";");
+        const visiblePerimeter = [];
+        if (b.fortification?.condition > 0 && !b.fire) {
+          const usable = (tile, road) => tile?.i === b.i && ((tile.b >= 2 && tile.b <= 5) || road?.br);
+          for (const segment of b.fortification.segments || []) {
+            const from = segment.y * world.width + segment.x;
+            const to = from + (segment.across ? world.width : 1);
+            const firstRoad = roadsByTile.get(from);
+            const secondRoad = roadsByTile.get(to);
+            if (usable(world.tiles[from], firstRoad) && usable(world.tiles[to], secondRoad)) {
+              visiblePerimeter.push({ ...segment, gate: Boolean(firstRoad && secondRoad), bridge: Boolean(firstRoad?.br || secondRoad?.br) });
+            }
+          }
+        }
+        const perimeter = visiblePerimeter.map(s => [s.x, s.y, s.across, s.gate, s.bridge].join(",")).join(";");
         const key = `${b.k}_${b.lvl}_${b.col || ""}_${Boolean(b.cropFence)}_${Boolean(b.fallow)}_${perimeter || ""}`;
         let entry = meshes.get(b.id);
 

@@ -97,7 +97,7 @@ func (e *Engine) findBirdHabitatLocked(a *Animal, kind animalKind, grid map[anim
 }
 
 // These wide-ranging animals can search past their local family for a mate.
-func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, barriers map[int]*Building) bool {
+func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[animalCell][]*Animal, barriers wildlifeBarriers) bool {
 	switch a.Species {
 	case "wolf", "fox", "wildcat", "bear":
 	default:
@@ -146,7 +146,7 @@ func (e *Engine) stepLandDispersalLocked(a *Animal, kind animalKind, grid map[an
 	return true
 }
 
-func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers map[int]*Building) [][2]int {
+func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers wildlifeBarriers) [][2]int {
 	type tilepoint = [2]int
 	start, goal := tilepoint{a.X, a.Y}, tilepoint{gx, gy}
 	queue := []tilepoint{start}
@@ -172,7 +172,7 @@ func (e *Engine) wildlifeLandPathLocked(a *Animal, gx, gy int, barriers map[int]
 				continue
 			}
 			key := tile.Y*e.world.Width + tile.X
-			if e.buildingByTile[key] != nil || barriers[key] != nil {
+			if e.buildingByTile[key] != nil || barriers.crossing(at[0], at[1], next[0], next[1]) != nil {
 				continue
 			}
 			from[next] = at

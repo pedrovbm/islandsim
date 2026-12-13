@@ -45,12 +45,53 @@ func (grid wildlifeCitizenGrid) nearby(x, y, radius int, visit func(*Citizen, fl
 
 type wildlifeSettlements struct {
 	citizens    wildlifeCitizenGrid
-	barriers    map[int]*Building
+	barriers    wildlifeBarriers
 	farmIslands map[int]bool
 }
 
+type wildlifeBarriers map[BoundarySegment]*Building
+
+func (walls wildlifeBarriers) edge(x, y, nx, ny int) *Building {
+	wall := walls[BoundarySegment{X: min(x, nx), Y: min(y, ny), Across: x == nx}]
+	if wall != nil && !wall.OnFire && wall.Fortification != nil && wall.Fortification.Condition > 0 {
+		return wall
+	}
+	return nil
+}
+
+func (walls wildlifeBarriers) crossing(x, y, nx, ny int) *Building {
+	if len(walls) == 0 || (x == nx && y == ny) {
+		return nil
+	}
+	if x == nx || y == ny {
+		return walls.edge(x, y, nx, ny)
+	}
+	// A diagonal touches both routes around the corner post.
+	if wall := walls.edge(x, y, nx, y); wall != nil {
+		return wall
+	}
+	if wall := walls.edge(nx, y, nx, ny); wall != nil {
+		return wall
+	}
+	if wall := walls.edge(x, y, x, ny); wall != nil {
+		return wall
+	}
+	return walls.edge(x, ny, nx, ny)
+}
+
+func (walls wildlifeBarriers) separates(x, y, tx, ty int) bool {
+	for len(walls) > 0 && (x != tx || y != ty) {
+		nx, ny := x+max(-1, min(1, tx-x)), y+max(-1, min(1, ty-y))
+		if walls.crossing(x, y, nx, ny) != nil {
+			return true
+		}
+		x, y = nx, ny
+	}
+	return false
+}
+
 func (e *Engine) wildlifeSettlementsLocked() wildlifeSettlements {
-	sites := wildlifeSettlements{citizens: indexWildlifeCitizens(e.citizens), barriers: make(map[int]*Building), farmIslands: make(map[int]bool)}
+	sites := wildlifeSettlements{citizens: indexWildlifeCitizens(e.citizens), farmIslands: make(map[int]bool)}
 	for _, b := range e.buildings {
 		if b.Kind == "farm" && b.Level < 4 && !b.Fallow && b.FoodReserve >= 1 && !b.OnFire {
 			sites.farmIslands[b.IslandID] = true
@@ -58,11 +99,11 @@ func (e *Engine) wildlifeSettlementsLocked() wildlifeSettlements {
 		if b.Fortification == nil || b.OnFire || b.Fortification.Condition == 0 {
 			continue
 		}
+		if sites.barriers == nil {
+			sites.barriers = make(wildlifeBarriers)
+		}
 		for _, segment := range b.Fortification.Segments {
-			key := segment.Y*e.world.Width + segment.X
-			if e.roadByTile[key] == nil && e.buildingByTile[key] == nil {
-				sites.barriers[key] = b
-			}
+			sites.barriers[segment] = b
 		}
 	}
 	return sites
@@ -88,7 +129,8 @@ func (e *Engine) seekHumanPreyLocked(a *Animal, sites wildlifeSettlements) bool 
 	best := 25.0
 	sites.citizens.nearby(a.X, a.Y, 5, func(c *Citizen, distance float64) bool {
 		if c.IslandID == a.IslandID && distance < best && !c.OnBoat && !c.Indoors && c.VehicleID == 0 && c.JailedDays == 0 &&
-			(c.LastWildlifeThreat == 0 || e.tick-c.LastWildlifeThreat > 3) {
+			(c.LastWildlifeThreat == 0 || e.tick-c.LastWildlifeThreat > 3) &&
+			!sites.barriers.separates(a.X, a.Y, int(math.Round(c.X)), int(math.Round(c.Y))) {
 			best, target = distance, c
 		}
 		return false
@@ -138,7 +180,8 @@ func (e *Engine) seekCropsLocked(a *Animal, sites wildlifeSettlements) bool {
 			}
 			b := e.buildingByTile[tile.Y*e.world.Width+tile.X]
 			dist := dx*dx + dy*dy
-			if b != nil && b.Kind == "farm" && b.Level < 4 && !b.Fallow && !b.OnFire && b.FoodReserve >= 1 && dist < best {
+			if b != nil && b.Kind == "farm" && b.Level < 4 && !b.Fallow && !b.OnFire && b.FoodReserve >= 1 && dist < best &&
+				!sites.barriers.separates(a.X, a.Y, b.X, b.Y) {
 				best, plot = dist, b
 			}
 		}
@@ -271,7 +314,7 @@ func (e *Engine) leaveWildlifeCarrionLocked(a *Animal) {
 	}
 }
 
-func (e *Engine) seekWildlifeCarrionLocked(a *Animal, barriers map[int]*Building) bool {
+func (e *Engine) seekWildlifeCarrionLocked(a *Animal, barriers wildlifeBarriers) bool {
 	if len(e.wildCarrion) == 0 || (a.Species != "wolf" && a.Species != "fox" && a.Species != "bear" && a.Species != "wildcat") {
 		return false
 	}
@@ -287,7 +330,8 @@ func (e *Engine) seekWildlifeCarrionLocked(a *Animal, barriers map[int]*Building
 				continue
 			}
 			key := t.Y*e.world.Width + t.X
-			if carcass := e.wildCarrion[key]; carcass.Meals > 0 && carcass.Expires > e.tick {
+			if carcass := e.wildCarrion[key]; carcass.Meals > 0 && carcass.Expires > e.tick &&
+				(a.OwnerID != 0 || !barriers.separates(a.X, a.Y, t.X, t.Y)) {
 				x, y, best = t.X, t.Y, dist
 			}
 		}

@@ -1,6 +1,10 @@
 package sim
 
-import "testing"
+import (
+	"testing"
+
+	"islandsim/internal/world"
+)
 
 func TestWildlifeStreamsOnlyNearLivingCitizens(t *testing.T) {
 	e := NewEngine(42)
@@ -103,11 +107,40 @@ func TestSettlementFenceBlocksWildGroundAnimals(t *testing.T) {
 		t.Fatal("test requires walkable ground on both sides of the fence")
 	}
 	barrier := &Building{Kind: "fortification", Level: 1, IslandID: 1,
-		Fortification: &Fortification{Condition: 100, Segments: []BoundarySegment{{X: nx, Y: y}}}}
+		Fortification: &Fortification{Condition: 100, Edges: true, Segments: []BoundarySegment{{X: x, Y: y}}}}
 	e.buildings = append(e.buildings, barrier)
+	for _, rx := range []int{x, nx} {
+		e.roadByTile[y*e.world.Width+rx] = &Road{X: rx, Y: y, IslandID: 1}
+	}
 	e.moveAnimalWithBarriersLocked(a, nx, y, e.wildlifeSettlementsLocked().barriers)
 	if a.X != x {
-		t.Fatal("the wolf crossed an intact fence")
+		t.Fatal("the wolf crossed an intact gate along the road")
+	}
+	tile := e.world.At(nx, y+1)
+	tile.Biome, tile.IslandID = world.BiomePlains, 1
+	e.moveAnimalWithBarriersLocked(a, nx, y+1, e.wildlifeSettlementsLocked().barriers)
+	if a.X == nx {
+		t.Fatal("the wolf crossed a fence post diagonally")
+	}
+	a.X, a.Y = x, y
+	a.AgeDays, a.Brain.Satiety = 800, 15
+	c := e.citizens[0]
+	c.X, c.Y = float64(nx), float64(y)
+	e.citizens = []*Citizen{c}
+	if e.seekHumanPreyLocked(a, e.wildlifeSettlementsLocked()) {
+		t.Fatal("the wolf attacked a citizen through the gate")
+	}
+	e.tick = 100
+	for range 30 {
+		boar := e.newAnimalLocked(kindForAnimal("boar"), x, y, 1)
+		boar.AgeDays, boar.Brain.Satiety = 500, 25
+		e.moveAnimalWithBarriersLocked(boar, nx, y, e.wildlifeSettlementsLocked().barriers)
+		if boar.X != x {
+			t.Fatal("a boar crossed the timber gate")
+		}
+	}
+	if barrier.Fortification.Condition != 98 {
+		t.Fatal("the same day's boar collisions caused repeated structural damage")
 	}
 	barrier.Fortification.Condition = 0
 	e.moveAnimalWithBarriersLocked(a, nx, y, e.wildlifeSettlementsLocked().barriers)
