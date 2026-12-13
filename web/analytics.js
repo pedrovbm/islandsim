@@ -29,7 +29,7 @@
   const wildlifeHistory = document.getElementById("wildlife-history");
   const wildlifeSpecies = document.getElementById("wildlife-species");
   const wildlifeIsland = document.getElementById("wildlife-island");
-  let wildlifeRequestId = 0;
+  let wildlifeRequest = null;
   let wildlifeFetchAt = -Infinity;
   const tabChronicle = document.getElementById("tab-chronicle");
   const chronFilters = document.getElementById("chron-filters");
@@ -609,17 +609,24 @@
   }
 
   async function fetchWildlifeHistory(force = false) {
-    if (!isOpen() || activeTab !== "wildlife" || (!force && performance.now()-wildlifeFetchAt < 5000)) return;
-    const id = ++wildlifeRequestId;
-    wildlifeFetchAt = performance.now();
+    if (!isOpen() || activeTab !== "wildlife") return;
+    if (!force && (wildlifeRequest || performance.now()-wildlifeFetchAt < 5000)) return;
+    wildlifeRequest?.abort();
+    const request = new AbortController();
+    wildlifeRequest = request;
     const params = new URLSearchParams({species:wildlifeSpecies.value,island:wildlifeIsland.value});
     try {
-      const response = await fetch(`/api/wildlife-history?${params}`);
+      const response = await fetch(`/api/wildlife-history?${params}`, { signal:request.signal });
       if (!response.ok) throw new Error("Wildlife history unavailable");
       const report = await response.json();
-      if (id === wildlifeRequestId && activeTab === "wildlife") renderWildlifeReport(report);
+      if (wildlifeRequest === request && activeTab === "wildlife") renderWildlifeReport(report);
     } catch {
-      if (id === wildlifeRequestId) wildlifeHistory.textContent = "Wildlife history is unavailable.";
+      if (wildlifeRequest === request) wildlifeHistory.textContent = "Wildlife history is unavailable.";
+    } finally {
+      if (wildlifeRequest === request) {
+        wildlifeRequest = null;
+        wildlifeFetchAt = performance.now();
+      }
     }
   }
 

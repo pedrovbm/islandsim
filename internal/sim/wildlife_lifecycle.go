@@ -40,11 +40,14 @@ func (e *Engine) animalFoodAtLocked(x, y int, diet string) (int, float64, float6
 		}
 	case "bottom prey":
 		index += 4 * len(e.world.Tiles)
-		regrowth = .012
-		if tile.Biome == world.BiomeShallowWater && (x/3+y/3)%3 == 0 {
-			capacity = 1.40
+		regrowth = .017
+		if tile.Biome == world.BiomeShallowWater {
+			capacity = .83
+			if (x/3+y/3)%3 == 0 {
+				capacity = 1.55
+			}
 		} else if tile.Biome == world.BiomeDeepWater && (x/3+2*(y/3))%8 == 0 {
-			capacity = .80
+			capacity = .95
 		}
 	case "planktivore":
 		index += 2 * len(e.world.Tiles)
@@ -165,18 +168,28 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 	}
 
 	var predator *Animal
-	threatDist := 10
+	groundBird := a.Species == "pheasant" || a.Species == "junglefowl"
+	threatRadius := 3
+	if groundBird {
+		threatRadius = 5
+	}
+	threatDist := threatRadius*threatRadius + 1
 	if a.OwnerID == 0 && wildlifeCanBePrey(a.Species) && !e.smallPreyHasCoverLocked(a) {
-		nearbyAnimals(grid, a, 3, func(other *Animal, dist int) {
+		nearbyAnimals(grid, a, threatRadius, func(other *Animal, dist int) {
 			if dist < threatDist && other.OwnerID == 0 && other.Brain.Satiety < 72 && animalCanPreyOn(other, a) {
 				predator, threatDist = other, dist
 			}
 		})
 	}
-	if predator != nil && threatDist > 0 && a.roll() > a.Brain.Boldness*0.45 {
-		a.Brain.Behavior = "Fleeing a predator"
-		e.moveAnimalWithBarriersLocked(a, 2*a.X-predator.X, 2*a.Y-predator.Y, sites.barriers)
-		return
+	if predator != nil && (groundBird || threatDist > 0) && a.roll() > a.Brain.Boldness*0.45 {
+		if groundBird && e.flushGroundBirdLocked(a, predator, sites.barriers) {
+			return
+		}
+		if threatDist > 0 {
+			a.Brain.Behavior = "Fleeing a predator"
+			e.moveAnimalWithBarriersLocked(a, 2*a.X-predator.X, 2*a.Y-predator.Y, sites.barriers)
+			return
+		}
 	}
 
 	if owner == nil || owner.Health <= 0 || owner.IslandID != a.IslandID {
@@ -216,7 +229,7 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 				e.seekAnimalFoodLocked(a, animalKind{diet: "small game"}, sites.barriers) {
 				return
 			}
-			if a.Species == "cod" && a.Brain.Satiety < 38 &&
+			if a.Species == "cod" && a.Brain.Satiety < 51 &&
 				e.seekAnimalFoodLocked(a, animalKind{diet: "bottom prey"}, sites.barriers) {
 				return
 			}
@@ -286,6 +299,35 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 	} else {
 		a.Brain.Behavior = "Resting"
 	}
+}
+
+func (e *Engine) flushGroundBirdLocked(a, predator *Animal, barriers map[int]*Building) bool {
+	var refuge *world.Tile
+	best := 0.0
+	for dy := -3; dy <= 3; dy++ {
+		for dx := -3; dx <= 3; dx++ {
+			if dx == 0 && dy == 0 {
+				continue
+			}
+			tile := e.world.At(a.X+dx, a.Y+dy)
+			if tile == nil || tile.IslandID != a.IslandID || !e.world.IsWalkable(tile.X, tile.Y) {
+				continue
+			}
+			cover := e.wildlifeCoverLocked(tile)
+			distance := animalDistance(tile.X, tile.Y, predator.X, predator.Y)
+			score := cover*12 + float64(distance)*.33 - float64(dx*dx+dy*dy)*.28
+			if score > best {
+				refuge, best = tile, score
+			}
+		}
+	}
+	if refuge == nil {
+		return false
+	}
+	a.Brain.Behavior = "Fleeing a predator"
+	e.moveAnimalWithBarriersLocked(a, refuge.X, refuge.Y, barriers)
+	e.moveAnimalWithBarriersLocked(a, refuge.X, refuge.Y, barriers)
+	return true
 }
 
 func (e *Engine) feedCompanionLocked(a *Animal, owner *Citizen, kind animalKind) bool {
@@ -650,8 +692,9 @@ func (e *Engine) findAnimalMateLocked(female *Animal, grid map[animalCell][]*Ani
 			if seasonForDay(e.day) == "Spring" {
 				chance *= 1.45
 			}
-			// Coastal nurseries have less room than the open sea.
-			chance *= clamp((float64(preyNearby)+3)/(float64(nearby)*.8+5), .32, 1)
+			// Young cod can also eat small crustaceans on a productive seabed.
+			_, _, bottomPrey := e.animalFoodAtLocked(tile.X, tile.Y, "bottom prey")
+			chance *= clamp((float64(preyNearby)+2+bottomPrey*2)/(float64(nearby)*.8+5), .32, 1)
 		}
 	} else if kind.diet == "carnivore" {
 		crowding, chance = 6, 0.66

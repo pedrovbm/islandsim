@@ -43,6 +43,46 @@ func TestDomesticLineagesRequireGenerationsOfTamedParents(t *testing.T) {
 	}
 }
 
+func TestCodFeedsOnShallowBottomPreyBeforeStarving(t *testing.T) {
+	e := NewEngine(42)
+	for i := range e.world.Tiles {
+		tile := &e.world.Tiles[i]
+		if tile.Biome != world.BiomeShallowWater || (tile.X/3+tile.Y/3)%3 == 0 {
+			continue
+		}
+		cod := e.newAnimalLocked(kindForAnimal("cod"), tile.X, tile.Y, tile.IslandID)
+		cod.Brain.Satiety = 49
+		key, _, before := e.animalFoodAtLocked(tile.X, tile.Y, "bottom prey")
+		e.stepAnimalLocked(cod, nil, wildlifeSettlements{})
+		_, _, after := e.animalFoodAtLocked(tile.X, tile.Y, "bottom prey")
+		if cod.Brain.Satiety <= 49 || before <= after || e.wildGrass[key].Missing <= 0 {
+			t.Fatal("cod did not feed on and deplete the finite seabed resource")
+		}
+		return
+	}
+	t.Fatal("expected shallow water")
+}
+
+func TestPheasantEscapesTowardWoodlandCover(t *testing.T) {
+	e := NewEngine(42)
+	const x, y = 9, 9
+	for dy := -3; dy <= 3; dy++ {
+		for dx := -3; dx <= 3; dx++ {
+			tile := e.world.At(x+dx, y+dy)
+			tile.Biome, tile.IslandID = world.BiomePlains, 1
+		}
+	}
+	e.world.At(x+2, y).Biome = world.BiomeForest
+	bird := e.newAnimalLocked(kindForAnimal("pheasant"), x, y, 1)
+	bird.Brain.Boldness = 0
+	fox := e.newAnimalLocked(kindForAnimal("fox"), x, y, 1)
+	fox.Brain.Satiety = 50
+	e.stepAnimalLocked(bird, wildlifeGrid([]*Animal{bird, fox}), wildlifeSettlements{})
+	if !e.smallPreyHasCoverLocked(bird) || bird.Brain.Behavior != "Fleeing a predator" {
+		t.Fatal("pheasant did not escape a nearby fox into woodland cover")
+	}
+}
+
 func TestHouseholdsCanCareForTradeAndTransportBreedingFowl(t *testing.T) {
 	e := NewEngine(42)
 	buyer, seller := e.citizens[0], e.citizens[1]
