@@ -143,8 +143,38 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
     group.add(mesh);
   }
 
+  function crossesFence(from, to, fence) {
+    let enter = 0, exit = 1;
+    for (const [start, end, low, high] of [
+      [from.x, to.x, fence.minX, fence.maxX],
+      [from.y, to.y, fence.minY, fence.maxY],
+    ]) {
+      if (start === end) {
+        if (start < low || start > high) return false;
+        continue;
+      }
+      const near = (low - start) / (end - start);
+      const far = (high - start) / (end - start);
+      enter = Math.max(enter, Math.min(near, far));
+      exit = Math.min(exit, Math.max(near, far));
+      if (enter > exit) return false;
+    }
+    return true;
+  }
+
   return {
-    onTick(next) {
+    onTick(next, buildings = []) {
+      const fences = [];
+      for (const building of buildings) {
+        if (!(building.fortification?.condition > 0) || building.fire) continue;
+        const edges = building.fortification.segments || [];
+        const xs = edges.filter(edge => edge.across).map(edge => edge.x);
+        const ys = edges.filter(edge => !edge.across).map(edge => edge.y);
+        if (xs.length && ys.length) fences.push({
+          minX: Math.min(...xs) - 0.5, maxX: Math.max(...xs) + 0.5,
+          minY: Math.min(...ys) - 0.5, maxY: Math.max(...ys) + 0.5,
+        });
+      }
       previous = new Map(current.map(a => [a.id, a]));
       current = next.filter(a => Object.hasOwn(animals, a.species));
       const active = new Set(current.map(a => a.id));
@@ -153,6 +183,12 @@ export function createWildlifeRenderer(THREE, scene, terrain) {
       }
       for (const batch of batches.values()) batch.count = 0;
       for (const a of current) {
+        const from = previous.get(a.id);
+        const species = animals[a.species];
+        if (from && !a.ownerId && !species.fish && !species.insect &&
+            (a.behavior === "Driven outside the fence" || fences.some(fence => crossesFence(from, a, fence)))) {
+          previous.delete(a.id);
+        }
         if (!templates.has(a.species)) templates.set(a.species, template(a.species));
         for (const { batch } of templates.get(a.species)) batch.count++;
       }

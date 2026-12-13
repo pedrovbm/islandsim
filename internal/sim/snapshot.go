@@ -428,6 +428,7 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 		e.islandAnchors[1] = [2]int{e.spawnX, e.spawnY}
 	}
 	e.hydrateFortificationsLocked()
+	e.clearFencedWildlifeLocked(e.wildlifeBarriersLocked())
 
 	e.gdpWindow = snap.GDPWindow
 	e.crimeWindow = snap.CrimeWindow

@@ -174,7 +174,11 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 		a.X, a.Y = x, y
 	}
 
-	if e.stepAnimalDispersalLocked(a, kind, grid) || e.stepLandDispersalLocked(a, kind, grid, sites.barriers) || e.stepCodMigrationLocked(a, grid) {
+	if e.driveWildlifeOutLocked(a, sites.barriers) {
+		return
+	}
+	if e.stepAnimalDispersalLocked(a, kind, grid, sites.barriers) ||
+		e.stepLandDispersalLocked(a, kind, grid, sites.barriers) || e.stepCodMigrationLocked(a, grid) {
 		return
 	}
 
@@ -325,10 +329,10 @@ func (e *Engine) stepAnimalLocked(a *Animal, grid map[animalCell][]*Animal, site
 	}
 }
 
-func (e *Engine) seekWildlifeRefugeLocked(a, predator *Animal, barriers wildlifeBarriers) bool {
+func (e *Engine) seekWildlifeRefugeLocked(a, predator *Animal, barriers *wildlifeBarriers) bool {
 	var refuge *world.Tile
 	best := 0.0
-	checkFence := len(barriers) > 0 && a.OwnerID == 0 && kindForAnimal(a.Species).class != "bird"
+	checkFence := barriers != nil && a.OwnerID == 0
 	for dy := -3; dy <= 3; dy++ {
 		for dx := -3; dx <= 3; dx++ {
 			if dx == 0 && dy == 0 {
@@ -339,7 +343,8 @@ func (e *Engine) seekWildlifeRefugeLocked(a, predator *Animal, barriers wildlife
 				continue
 			}
 			key := tile.Y*e.world.Width + tile.X
-			if e.buildingByTile[key] != nil || (checkFence && barriers.separates(a.X, a.Y, tile.X, tile.Y)) {
+			if e.buildingByTile[key] != nil ||
+				(checkFence && (barriers.at(tile.X, tile.Y) != nil || barriers.separates(a.X, a.Y, tile.X, tile.Y))) {
 				continue
 			}
 			score := float64(dx*dx+dy*dy) * -.28
@@ -385,7 +390,7 @@ func (e *Engine) feedCompanionLocked(a *Animal, owner *Citizen, kind animalKind)
 	return true
 }
 
-func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers wildlifeBarriers) bool {
+func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers *wildlifeBarriers) bool {
 	foraging, searching := "Grazing", "Seeking grass"
 	switch kind.diet {
 	case "planktivore":
@@ -410,7 +415,7 @@ func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers wildl
 	}
 	best := 0.0
 	x, y := a.X, a.Y
-	checkFence := len(barriers) > 0 && a.OwnerID == 0 && kindForAnimal(a.Species).class != "bird"
+	checkFence := barriers != nil && a.OwnerID == 0 && kindForAnimal(a.Species).class != "fish"
 	for dy := -3; dy <= 3; dy++ {
 		for dx := -3; dx <= 3; dx++ {
 			tx, ty := a.X+dx, a.Y+dy
@@ -426,7 +431,8 @@ func (e *Engine) seekAnimalFoodLocked(a *Animal, kind animalKind, barriers wildl
 			if (a.Species == "rabbit" || a.Species == "lizard") && e.wildlifeRefugeLocked(a.Species, tile) {
 				score += .9
 			}
-			if available >= 0.55 && score > best && (!checkFence || !barriers.separates(a.X, a.Y, tx, ty)) {
+			if available >= 0.55 && score > best &&
+				(!checkFence || (barriers.at(tx, ty) == nil && !barriers.separates(a.X, a.Y, tx, ty))) {
 				best, x, y = score, tx, ty
 			}
 		}
@@ -526,7 +532,7 @@ func (e *Engine) wildlifeRefugeLocked(species string, tile *world.Tile) bool {
 	}
 }
 
-func (e *Engine) seekPreyLocked(a *Animal, grid map[animalCell][]*Animal, barriers wildlifeBarriers) bool {
+func (e *Engine) seekPreyLocked(a *Animal, grid map[animalCell][]*Animal, barriers *wildlifeBarriers) bool {
 	radius := 24
 	switch a.Species {
 	case "boar":
@@ -542,10 +548,12 @@ func (e *Engine) seekPreyLocked(a *Animal, grid map[animalCell][]*Animal, barrie
 		count    int
 	}
 	groups := make(map[string]preyGroup, 4)
-	groundHunter := kindForAnimal(a.Species).class != "bird" && a.OwnerID == 0
+	wildHunter := a.OwnerID == 0
 	nearbyAnimals(grid, a, radius, func(other *Animal, dist int) {
-		if other.OwnerID == 0 && other.Brain.Dispersal == nil && animalCanPreyOn(a, other) && !e.smallPreyHasCoverLocked(other) {
-			if groundHunter && dist <= 4 && barriers.separates(a.X, a.Y, other.X, other.Y) {
+		if (other.OwnerID == 0 || wildHunter) && other.Brain.Dispersal == nil &&
+			animalCanPreyOn(a, other) && !e.smallPreyHasCoverLocked(other) {
+			if wildHunter && (barriers.at(other.X, other.Y) != nil ||
+				(dist <= 4 && barriers.separates(a.X, a.Y, other.X, other.Y))) {
 				return
 			}
 			group := groups[other.Species]
@@ -640,7 +648,7 @@ func blockedWildlifeBuilding(b *Building, insects bool) bool {
 	return b != nil && !(b.Fallow && b.Level < 4 && !b.OnFire && (b.CropFence == 0 || insects))
 }
 
-func (e *Engine) moveAnimalWithBarriersLocked(a *Animal, tx, ty int, barriers wildlifeBarriers) {
+func (e *Engine) moveAnimalWithBarriersLocked(a *Animal, tx, ty int, barriers *wildlifeBarriers) {
 	class := kindForAnimal(a.Species).class
 	dx, dy := max(-1, min(1, tx-a.X)), max(-1, min(1, ty-a.Y))
 	for _, step := range [3][2]int{{dx, dy}, {dx, 0}, {0, dy}} {
@@ -659,12 +667,17 @@ func (e *Engine) moveAnimalWithBarriersLocked(a *Animal, tx, ty int, barriers wi
 		if tile == nil || tile.IslandID != a.IslandID || (class != "bird" && !e.world.IsWalkable(x, y)) {
 			continue
 		}
-		key := y*e.world.Width + x
-		if class != "bird" {
-			if barrier := barriers.crossing(a.X, a.Y, x, y); barrier != nil && a.OwnerID == 0 {
+		if a.OwnerID == 0 {
+			if barrier := barriers.crossing(a.X, a.Y, x, y); barrier != nil {
 				e.stressTimberFenceLocked(a, barrier)
 				continue
 			}
+			if barriers.at(x, y) != nil {
+				continue
+			}
+		}
+		key := y*e.world.Width + x
+		if class != "bird" {
 			if b := e.buildingByTile[key]; blockedWildlifeBuilding(b, false) {
 				if a.OwnerID == 0 && (a.Species == "boar" || a.Species == "deer") &&
 					e.tick >= a.Brain.NextImpact && a.roll() < 0.16 {
@@ -710,7 +723,7 @@ func closeAnimalKin(a, b *Animal) bool {
 		(a.MotherID > 0 && a.MotherID == b.MotherID) || (a.FatherID > 0 && a.FatherID == b.FatherID)
 }
 
-func (e *Engine) findAnimalMateLocked(female *Animal, grid map[animalCell][]*Animal, barriers wildlifeBarriers) {
+func (e *Engine) findAnimalMateLocked(female *Animal, grid map[animalCell][]*Animal, barriers *wildlifeBarriers) {
 	kind := kindForAnimal(female.Species)
 	minSatiety := 46.0
 	if female.Species == "cod" {

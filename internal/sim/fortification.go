@@ -186,6 +186,7 @@ func (e *Engine) finishFortificationLocked(c *Citizen, b *Building, rx, ry int, 
 	cx, cy := e.islandAnchorLocked(c.IslandID, x, y)
 	b.Fortification = &Fortification{Condition: 100, Segments: e.buildPerimeterLocked(c.IslandID, cx, cy), Edges: true}
 	b.Level = level
+	e.clearFencedWildlifeLocked(e.wildlifeBarriersLocked())
 	c.BuildProject = ProjectNone
 	c.ClearGoal()
 	e.dayGDP += 45

@@ -278,7 +278,8 @@ func (e *Engine) stepWildlifeLocked() map[animalCell][]*Animal {
 	grid = wildlifeGrid(e.animals)
 	var newborns []*Animal
 	for _, a := range e.animals {
-		if a.Brain.Health <= 0 || a.Traveling || a.Brain.Dispersal != nil || a.Sex != "female" {
+		if a.Brain.Health <= 0 || a.Traveling || a.Brain.Dispersal != nil || a.Sex != "female" ||
+			(a.OwnerID == 0 && sites.barriers.at(a.X, a.Y) != nil) {
 			continue
 		}
 		if a.Pregnancy != nil {

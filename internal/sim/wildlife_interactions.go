@@ -3,6 +3,8 @@ package sim
 import (
 	"fmt"
 	"math"
+
+	"islandsim/internal/world"
 )
 
 const wildlifeViewRadius = 6
@@ -45,22 +47,38 @@ func (grid wildlifeCitizenGrid) nearby(x, y, radius int, visit func(*Citizen, fl
 
 type wildlifeSettlements struct {
 	citizens    wildlifeCitizenGrid
-	barriers    wildlifeBarriers
+	barriers    *wildlifeBarriers
 	farmIslands map[int]bool
 }
 
-type wildlifeBarriers map[BoundarySegment]*Building
+type wildlifeBarriers struct {
+	edges    map[BoundarySegment]*Building
+	enclosed map[[2]int]*Building
+}
 
-func (walls wildlifeBarriers) edge(x, y, nx, ny int) *Building {
-	wall := walls[BoundarySegment{X: min(x, nx), Y: min(y, ny), Across: x == nx}]
-	if wall != nil && !wall.OnFire && wall.Fortification != nil && wall.Fortification.Condition > 0 {
+func activeWildlifeFence(wall *Building) bool {
+	return wall != nil && !wall.OnFire && wall.Fortification != nil && wall.Fortification.Condition > 0
+}
+
+func (walls *wildlifeBarriers) at(x, y int) *Building {
+	if walls != nil {
+		if wall := walls.enclosed[[2]int{x, y}]; activeWildlifeFence(wall) {
+			return wall
+		}
+	}
+	return nil
+}
+
+func (walls *wildlifeBarriers) edge(x, y, nx, ny int) *Building {
+	wall := walls.edges[BoundarySegment{X: min(x, nx), Y: min(y, ny), Across: x == nx}]
+	if activeWildlifeFence(wall) {
 		return wall
 	}
 	return nil
 }
 
-func (walls wildlifeBarriers) crossing(x, y, nx, ny int) *Building {
-	if len(walls) == 0 || (x == nx && y == ny) {
+func (walls *wildlifeBarriers) crossing(x, y, nx, ny int) *Building {
+	if walls == nil || (x == nx && y == ny) {
 		return nil
 	}
 	if x == nx || y == ny {
@@ -79,8 +97,8 @@ func (walls wildlifeBarriers) crossing(x, y, nx, ny int) *Building {
 	return walls.edge(x, ny, nx, ny)
 }
 
-func (walls wildlifeBarriers) separates(x, y, tx, ty int) bool {
-	for len(walls) > 0 && (x != tx || y != ty) {
+func (walls *wildlifeBarriers) separates(x, y, tx, ty int) bool {
+	for walls != nil && (x != tx || y != ty) {
 		nx, ny := x+max(-1, min(1, tx-x)), y+max(-1, min(1, ty-y))
 		if walls.crossing(x, y, nx, ny) != nil {
 			return true
@@ -91,22 +109,92 @@ func (walls wildlifeBarriers) separates(x, y, tx, ty int) bool {
 }
 
 func (e *Engine) wildlifeSettlementsLocked() wildlifeSettlements {
-	sites := wildlifeSettlements{citizens: indexWildlifeCitizens(e.citizens), farmIslands: make(map[int]bool)}
+	sites := wildlifeSettlements{
+		citizens: indexWildlifeCitizens(e.citizens), farmIslands: make(map[int]bool),
+		barriers: e.wildlifeBarriersLocked(),
+	}
 	for _, b := range e.buildings {
 		if b.Kind == "farm" && b.Level < 4 && !b.Fallow && b.FoodReserve >= 1 && !b.OnFire {
 			sites.farmIslands[b.IslandID] = true
 		}
-		if b.Fortification == nil || b.OnFire || b.Fortification.Condition == 0 {
-			continue
-		}
-		if sites.barriers == nil {
-			sites.barriers = make(wildlifeBarriers)
-		}
-		for _, segment := range b.Fortification.Segments {
-			sites.barriers[segment] = b
-		}
 	}
 	return sites
+}
+
+func (e *Engine) wildlifeBarriersLocked() *wildlifeBarriers {
+	var walls *wildlifeBarriers
+	for _, b := range e.buildings {
+		if !activeWildlifeFence(b) {
+			continue
+		}
+		if walls == nil {
+			walls = &wildlifeBarriers{edges: make(map[BoundarySegment]*Building), enclosed: make(map[[2]int]*Building)}
+		}
+		minX, maxX, minY, maxY := e.world.Width, -1, e.world.Height, -1
+		for _, segment := range b.Fortification.Segments {
+			walls.edges[segment] = b
+			if segment.Across {
+				minX, maxX = min(minX, segment.X), max(maxX, segment.X)
+			} else {
+				minY, maxY = min(minY, segment.Y), max(maxY, segment.Y)
+			}
+		}
+		for y := minY; y <= maxY; y++ {
+			for x := minX; x <= maxX; x++ {
+				tile := e.world.At(x, y)
+				if tile != nil && tile.IslandID == b.IslandID {
+					walls.enclosed[[2]int{x, y}] = b
+				}
+			}
+		}
+	}
+	return walls
+}
+
+func (e *Engine) unfencedWildlifeSiteLocked(x, y, island int, walls *wildlifeBarriers) *world.Tile {
+	var nearest *world.Tile
+	best := int(^uint(0) >> 1)
+	for i := range e.world.Tiles {
+		tile := &e.world.Tiles[i]
+		if tile.IslandID <= 0 || !e.world.IsWalkable(tile.X, tile.Y) ||
+			blockedWildlifeBuilding(e.buildingByTile[i], false) || walls.at(tile.X, tile.Y) != nil {
+			continue
+		}
+		distance := animalDistance(x, y, tile.X, tile.Y)
+		if tile.IslandID != island {
+			distance += e.world.Width*e.world.Width + e.world.Height*e.world.Height
+		}
+		if distance < best {
+			nearest, best = tile, distance
+		}
+	}
+	return nearest
+}
+
+func (e *Engine) driveWildlifeOutLocked(a *Animal, walls *wildlifeBarriers) bool {
+	if walls.at(a.X, a.Y) == nil || a.Traveling || a.Brain.Health <= 0 || kindForAnimal(a.Species).class == "fish" {
+		return false
+	}
+	if owner := e.citizenByID[a.OwnerID]; owner != nil && owner.Health > 0 && owner.IslandID == a.IslandID {
+		return false
+	}
+	a.OwnerID = 0
+	if destination := e.unfencedWildlifeSiteLocked(a.X, a.Y, a.IslandID, walls); destination != nil {
+		e.recordWildlifeMoveLocked(a, a.IslandID, destination.IslandID)
+		a.X, a.Y, a.IslandID = destination.X, destination.Y, destination.IslandID
+		a.Brain.Dispersal, a.Brain.Courtship = nil, nil
+		a.Brain.Behavior = "Driven outside the fence"
+	}
+	return true
+}
+
+func (e *Engine) clearFencedWildlifeLocked(walls *wildlifeBarriers) {
+	if walls == nil {
+		return
+	}
+	for _, a := range e.animals {
+		e.driveWildlifeOutLocked(a, walls)
+	}
 }
 
 func (e *Engine) recordWildlifeIncidentLocked(island int, update func(*WildlifeIncidents)) {
@@ -128,9 +216,10 @@ func (e *Engine) seekHumanPreyLocked(a *Animal, sites wildlifeSettlements) bool 
 	var target *Citizen
 	best := 25.0
 	sites.citizens.nearby(a.X, a.Y, 5, func(c *Citizen, distance float64) bool {
+		x, y := int(math.Round(c.X)), int(math.Round(c.Y))
 		if c.IslandID == a.IslandID && distance < best && !c.OnBoat && !c.Indoors && c.VehicleID == 0 && c.JailedDays == 0 &&
 			(c.LastWildlifeThreat == 0 || e.tick-c.LastWildlifeThreat > 3) &&
-			!sites.barriers.separates(a.X, a.Y, int(math.Round(c.X)), int(math.Round(c.Y))) {
+			sites.barriers.at(x, y) == nil && !sites.barriers.separates(a.X, a.Y, x, y) {
 			best, target = distance, c
 		}
 		return false
@@ -181,7 +270,7 @@ func (e *Engine) seekCropsLocked(a *Animal, sites wildlifeSettlements) bool {
 			b := e.buildingByTile[tile.Y*e.world.Width+tile.X]
 			dist := dx*dx + dy*dy
 			if b != nil && b.Kind == "farm" && b.Level < 4 && !b.Fallow && !b.OnFire && b.FoodReserve >= 1 && dist < best &&
-				!sites.barriers.separates(a.X, a.Y, b.X, b.Y) {
+				sites.barriers.at(b.X, b.Y) == nil && !sites.barriers.separates(a.X, a.Y, b.X, b.Y) {
 				best, plot = dist, b
 			}
 		}
@@ -314,7 +403,7 @@ func (e *Engine) leaveWildlifeCarrionLocked(a *Animal) {
 	}
 }
 
-func (e *Engine) seekWildlifeCarrionLocked(a *Animal, barriers wildlifeBarriers) bool {
+func (e *Engine) seekWildlifeCarrionLocked(a *Animal, barriers *wildlifeBarriers) bool {
 	if len(e.wildCarrion) == 0 || (a.Species != "wolf" && a.Species != "fox" && a.Species != "bear" && a.Species != "wildcat") {
 		return false
 	}

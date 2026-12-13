@@ -891,7 +891,7 @@ function applyTick(tickState, isInit) {
   citizenCurr = state.citizens || [];
 
   transit.onTick(state);
-  wildlife.onTick(state.animals || []);
+  wildlife.onTick(state.animals || [], state.buildings || []);
 
   buildingsList = state.buildings || [];
   buildingsByTile = new Map();
