@@ -61,6 +61,9 @@ func (e *Engine) selectResearchTopicLocked(c *Citizen) (TechDef, bool) {
 			best, choice = score, def
 		}
 	}
+	if choice.ID != c.ResearchTopic {
+		c.LastStudyDay = 0
+	}
 	c.ResearchTopic = choice.ID
 	c.ResearchReviewDay = e.tick + 90 + uint64(e.rng.Intn(90))
 	return choice, choice.ID != ""
@@ -76,23 +79,22 @@ func (e *Engine) executeStudyLocked(c *Citizen, powerMult float64) {
 	}
 
 	quality := 0.7
-	venue := e.assignedFacilityLocked(c, "campfire", "school", "university", "lab")
-	if venue != nil {
-		e.travelToLocked(c, float64(venue.X), float64(venue.Y), 0.68, venue.DisplayName())
-		if c.VehicleID != 0 || math.Hypot(c.X-float64(venue.X), c.Y-float64(venue.Y)) >= 2 {
-			return
+	// A nearby venue can help, but a resident can study wherever they are.
+	if venue := e.nearbyResearchVenueLocked(c); venue != nil {
+		e.walkTowardLocked(c, float64(venue.X), float64(venue.Y), 0.68)
+		if math.Hypot(c.X-float64(venue.X), c.Y-float64(venue.Y)) < 2 {
+			switch venue.Kind {
+			case "campfire":
+				quality = 0.85
+			case "school":
+				quality = 1.10
+			case "university":
+				quality = 1.30
+			case "lab":
+				quality = 0.85 + 0.65*powerMult
+			}
+			e.enterBuildingLocked(c, venue, "Studying "+tech.Name)
 		}
-		switch venue.Kind {
-		case "campfire":
-			quality = 0.85
-		case "school":
-			quality = 1.10
-		case "university":
-			quality = 1.30
-		case "lab":
-			quality = 0.85 + 0.65*powerMult
-		}
-		e.enterBuildingLocked(c, venue, "Studying "+tech.Name)
 	}
 	c.GoalLabel = "Studying " + tech.Name
 	c.Education = math.Min(100, c.Education+0.12)
@@ -114,13 +116,30 @@ func (e *Engine) executeStudyLocked(c *Citizen, powerMult float64) {
 	// This applies to researchers rather than total population.
 	previous := e.dailyResearchEffort[tech.ID]
 	e.dailyResearchEffort[tech.ID] = previous + effort
-	gain := 0.014 * e.dailyResearchFactor * effort / math.Pow(1+previous/4, 1.3)
+	gain := 0.014 * effort / math.Pow(1+previous/4, 1.3)
 	if gain > 0.0001 {
 		e.lastStudyTick[tech.ID] = e.tick
+		c.LastStudyDay = e.tick
 	}
 	e.techProgress[tech.ID] += gain
 	if gain > 0 && e.techProgress[tech.ID] >= tech.Cost {
 		e.unlockTechLocked(tech, c)
 		c.ResearchTopic = ""
+		c.LastStudyDay = 0
 	}
+}
+
+func (e *Engine) nearbyResearchVenueLocked(c *Citizen) *Building {
+	var venue *Building
+	nearest := 4.0
+	for _, b := range e.buildings {
+		if b.IslandID != c.IslandID || b.OnFire || !isResearchHubKind(b.Kind) {
+			continue
+		}
+		distance := math.Hypot(c.X-float64(b.X), c.Y-float64(b.Y))
+		if distance < nearest {
+			nearest, venue = distance, b
+		}
+	}
+	return venue
 }

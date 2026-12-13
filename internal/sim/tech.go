@@ -268,7 +268,6 @@ func (e *Engine) initTechStateLocked() {
 	e.researchEvidence = make(map[int]map[string]float64)
 	e.lastStudyTick = make(map[string]uint64)
 	e.dailyResearchEffort = make(map[string]float64)
-	e.dailyResearchFactor = 0
 	e.era = EraTribal
 	e.knowledge = 0
 }
@@ -334,99 +333,6 @@ func (e *Engine) maxHomeLevelLocked() int {
 	}
 }
 
-// researchSurplusFactorLocked gates discovery speed on real survival surplus, health,
-// power stability, and collective curiosity — so struggling or low-curiosity societies can
-// genuinely stagnate for centuries instead of advancing on a guaranteed timer.
-func (e *Engine) researchSurplusFactorLocked() float64 {
-	n := len(e.citizens)
-	if n == 0 {
-		return 0
-	}
-
-	foodSum := 0.0
-	stockSum := 0.0
-	curiositySum := 0.0
-	eduSum := 0.0
-	homeless := 0
-	sick := 0
-
-	for _, c := range e.citizens {
-		foodSum += c.Food
-		stockSum += math.Min(24, c.FoodStock+c.MeatStock)
-		curiositySum += c.Traits.Curiosity
-		eduSum += c.Education
-		if c.HomeID == 0 && !c.OnBoat {
-			homeless++
-		}
-		if c.SickDays > 0 {
-			sick++
-		}
-	}
-
-	for _, b := range e.buildings {
-		if b.Kind == "farm" && !b.OnFire {
-			stockSum += b.FoodReserve
-		}
-	}
-	fn := float64(n)
-	avgFood := foodSum / fn
-	foodPerCap := stockSum / fn
-	avgCuriosity := curiositySum / fn
-	avgEdu := eduSum / fn
-	homelessRatio := float64(homeless) / fn
-	sickRatio := float64(sick) / fn
-
-	// Severe survival stress leaves almost no spare capacity for invention.
-	factor := 1.0
-	if avgFood < 34 {
-		factor *= 0.20
-	} else if avgFood < 48 || foodPerCap < 4.5 {
-		factor *= 0.45
-	} else if avgFood < 58 || foodPerCap < 8 {
-		factor *= 0.75
-	} else if foodPerCap >= 14.0 {
-		factor *= 1.18
-	}
-
-	if homelessRatio > 0.45 {
-		factor *= 0.35
-	} else if homelessRatio > 0.25 {
-		factor *= 0.72
-	}
-
-	if sickRatio > 0.14 {
-		factor *= 0.40
-	}
-
-	// Collective curiosity & education organically determine how fast a society innovates.
-	curiosityMult := clamp(0.25+avgCuriosity*1.55, 0.2, 1.85)
-	factor *= curiosityMult
-
-	// Past Agrarian Era, lack of Schools / Education can cause genuine Medieval stagnation.
-	schools := 0
-	offices := 0
-	for _, b := range e.buildings {
-		if b.Kind == "school" {
-			schools++
-		} else if b.Kind == "office" {
-			offices++
-		}
-	}
-	if e.era >= EraMedieval && !e.hasTechLocked("printing_press") {
-		if schools == 0 {
-			factor *= 0.35
-		} else {
-			factor *= 0.85 + (avgEdu/100.0)*0.65
-		}
-	} else if e.hasTechLocked("printing_press") {
-		factor *= 1.0 + (avgEdu/100.0)*0.35
-	}
-	if e.hasTechLocked("computing") {
-		factor *= 1.0 + math.Min(0.15, float64(offices)*0.025)
-	}
-	return clamp(factor, 0, 2.0)
-}
-
 func techMatchesDomain(def TechDef, domain string) bool {
 	for _, d := range def.Domains {
 		if d == domain {
@@ -460,25 +366,23 @@ func (e *Engine) unlockTechLocked(def TechDef, discoverer *Citizen) {
 	e.syncKnowledgeMetricLocked()
 }
 
-// onCitizenDeathTechDecayLocked models oral-memory loss before Writing:
-// when a knowledgeable adult dies in a Tribal society, unfinished oral insights can be lost.
+// Before Writing, a recent contributor's death can lose part of the oral work on their topic.
 func (e *Engine) onCitizenDeathTechDecayLocked(c *Citizen) {
-	if c == nil || c.AgeYears() < 20 || e.hasTechLocked("writing") {
+	if c == nil || c.LastStudyDay == 0 || c.LastStudyDay > e.tick || e.tick-c.LastStudyDay > DaysPerYear ||
+		e.hasTechLocked("writing") {
+		return
+	}
+	progress := e.techProgress[c.ResearchTopic]
+	if progress <= 0.5 {
 		return
 	}
 	loss := 0.8 + c.Traits.Curiosity*1.2
 	if e.hasTechLocked("oral_tradition") {
 		loss *= 0.55
 	}
-	// Lose a share of the most established oral work. Small discoveries can accumulate.
-	for _, def := range techCatalog {
-		if prog := e.techProgress[def.ID]; prog > 0.5 {
-			lost := math.Min(prog*0.02, loss)
-			e.techProgress[def.ID] = prog - lost
-			e.dailyResearchLoss += lost
-			break
-		}
-	}
+	lost := math.Min(progress*0.02, loss)
+	e.techProgress[c.ResearchTopic] = progress - lost
+	e.dailyResearchLoss += lost
 }
 
 // stepTechResearchLocked runs daily oral-memory decay (before Writing/Printing Press),
@@ -638,9 +542,6 @@ func (e *Engine) techBottleneckLocked() string {
 	}
 	if e.dailyResearchLoss >= 0.0001 {
 		notes = append(notes, "Some unfinished ideas faded today")
-	}
-	if e.researchSurplusFactorLocked() < 0.75 {
-		notes = append(notes, "Limited resources or living conditions slow research")
 	}
 	return strings.Join(notes, " · ")
 }

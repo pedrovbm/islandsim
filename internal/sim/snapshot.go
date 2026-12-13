@@ -391,7 +391,6 @@ func (e *Engine) ImportSnapshot(gzData []byte) error {
 		e.researchEvidence = make(map[int]map[string]float64)
 	}
 	e.dailyResearchEffort = make(map[string]float64)
-	e.dailyResearchFactor = 0
 	if snap.Version < 6 && len(e.techUnlocked) == 0 {
 		if e.era == 2 {
 			e.era = EraIndustrial

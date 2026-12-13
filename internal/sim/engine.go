@@ -161,7 +161,6 @@ type Engine struct {
 	lastStudyTick       map[string]uint64
 	dailyResearchEffort map[string]float64
 	dailyResearchLoss   float64
-	dailyResearchFactor float64
 
 	religions      []*Religion
 	religionByID   map[int]*Religion
@@ -441,7 +440,6 @@ func (e *Engine) stepDayLocked() {
 		return
 	}
 
-	e.dailyResearchFactor = e.researchSurplusFactorLocked()
 	clear(e.dailyResearchEffort)
 	e.dailyResearchLoss = 0
 	e.stepTechResearchLocked()

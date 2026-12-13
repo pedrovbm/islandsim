@@ -272,6 +272,7 @@ type Citizen struct {
 	BuildProject      BuildProject
 	ResearchTopic     string `json:"researchTopic,omitempty"`
 	ResearchReviewDay uint64 `json:"researchReviewDay,omitempty"`
+	LastStudyDay      uint64 `json:"lastStudyDay,omitempty"`
 	ReligionID        int    `json:"religionId,omitempty"`
 
 	GoalAction   Action
@@ -615,7 +616,6 @@ func (c *Citizen) ChooseProfession(rng *rand.Rand, ctx SocietyContext) {
 	}
 
 	scholarPull := 8 + c.Traits.Curiosity*48 + c.Traits.WorkEthic*10
-	scholarPull -= scarcityBoost * 0.6
 	if ctx.Demand.CampfireCount > 0 || ctx.Demand.UniversityCount > 0 || ctx.Demand.LabCount > 0 {
 		scholarPull += 8 + math.Min(12, float64(ctx.Demand.LabCount*4+ctx.Demand.UniversityCount*2))
 	}
